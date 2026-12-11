@@ -24,7 +24,7 @@ helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resou
 | collector.cardinalityGuardian.mode | string | `"report"` | off | report (a copy of the metrics goes through the processor, Prometheus gets them unchanged; offenders show in the otelcol_processor_cardinality_* self-metrics) | drop (flagged data points are dropped) |
 | collector.cardinalityGuardian.neverDropLabels | list | `["http.status_code","http.response.status_code","http.method","http.request.method","http.route","region"]` | attribute keys that are never flagged |
 | collector.ipAggKafka.brokers | list | `["glueops-core-tempo-kafka.glueops-core-monitoring.svc.cluster.local:9092"]` | Kafka brokers |
-| collector.ipAggKafka.enabled | bool | `false` | also export spans to Kafka for ip-agg-streams |
+| collector.ipAggKafka.enabled | bool | `true` | also export spans to Kafka for ip-agg-streams |
 | collector.ipAggKafka.encoding | string | `"otlp_proto"` | otlp_proto (smaller) or otlp_json; must match ip-agg-streams' INPUT_FORMAT |
 | collector.ipAggKafka.keepAttributes | list | `["client.address","http.client_ip","net.peer.ip"]` | span attributes kept on the copy (the client IP, in ip-agg-streams' IP_ATTRIBUTES order). Every other span attribute (http.target, http.route, http.method, ...), the span name, span events and all resource and scope attributes are dropped before Kafka; Tempo still gets the full spans. |
 | collector.ipAggKafka.queueMiB | int | `16` | in-memory queue cap in MiB for the Kafka exporter; spans past it are dropped for this copy only |

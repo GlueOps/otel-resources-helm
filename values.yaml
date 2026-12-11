@@ -23,11 +23,11 @@ collector:
     # the pod restarts.
     seriesExpiration: 5m
   # Copy of the SERVER spans, stripped to their client IP, to a Kafka topic for ip-agg-streams, which counts requests
-  # per client IP per day and writes only the day's top IPs to Prometheus. Off by default. The default broker is Tempo's single broker, which
+  # per client IP per day and writes only the day's top IPs to Prometheus. On by default. The default broker is Tempo's single broker, which
   # already carries all spans; a Kafka outage then delays both Tempo and this copy.
   ipAggKafka:
     # -- also export spans to Kafka for ip-agg-streams
-    enabled: false
+    enabled: true
     # -- Kafka brokers
     brokers:
       - glueops-core-tempo-kafka.glueops-core-monitoring.svc.cluster.local:9092
