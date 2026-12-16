@@ -25,6 +25,12 @@ collector:
   # Copy of the SERVER spans, stripped to their client IP, to a Kafka topic for ip-agg-streams, which counts requests
   # per client IP per day and writes only the day's top IPs to Prometheus. On by default. The default broker is Tempo's single broker, which
   # already carries all spans; a Kafka outage then delays both Tempo and this copy.
+  # A broker restart needs a collector restart: Tempo's broker keeps its log on an emptyDir, so a restart recreates
+  # otlp-spans-ip with a new topic ID, and franz-go (>= 1.22, contrib 0.166.0 has 1.22.3) never adopts a recreated topic's
+  # ID. kafka/ip_agg then fails every export with UNKNOWN_TOPIC_ID (otelcol_exporter_send_failed_spans_total
+  # {exporter="kafka/ip_agg"} climbs, ip-agg-streams sees no input) until the collector pods restart; no exporter setting
+  # changes that. Tempo export and span_metrics are not affected. After a broker restart run:
+  #   kubectl -n glueops-core-monitoring rollout restart daemonset/otel-collector
   ipAggKafka:
     # -- also export spans to Kafka for ip-agg-streams
     enabled: true
