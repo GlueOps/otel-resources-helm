@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/GlueOps/otel-resources-helm/compare/v1.0.1...v1.0.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **collector:** strip the container runtime prefix from log lines ([#21](https://github.com/GlueOps/otel-resources-helm/issues/21)) ([cfef1e4](https://github.com/GlueOps/otel-resources-helm/commit/cfef1e4cf086960ff7620e50fe0a7b20802139b4))
+
 ## [1.0.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.0.0...v1.0.1) (2026-12-27)
 
 
