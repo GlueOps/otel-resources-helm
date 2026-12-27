@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.0.0...v1.0.1) (2026-12-27)
+
+
+### Continuous Integration
+
+* publish a test chart for every branch push, never replace a release ([#19](https://github.com/GlueOps/otel-resources-helm/issues/19)) ([6cc625e](https://github.com/GlueOps/otel-resources-helm/commit/6cc625e78fbdad4eb6bfd1205553408f882b3a24))
+
 ## [1.0.0](https://github.com/GlueOps/otel-resources-helm/compare/v0.1.2...v1.0.0) (2026-12-27)
 
 
