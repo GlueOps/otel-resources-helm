@@ -38,6 +38,10 @@ spec:
         include_file_name: false
         include_file_path: true
         operators:
+          # Strips the "<time> stdout F " prefix the container runtime adds and rejoins lines it split at 16 KiB.
+          - type: container
+            add_metadata_from_filepath: false # the operators below set the Kubernetes attributes
+            max_log_size: 240KiB # Loki drops lines over 256 KB; the check runs after adding a piece of up to 16 KiB
           - parse_from: attributes["log.file.path"]
             regex: '/var/log/pods/(?P<namespace>[^_]+)_(?P<pod_name>[^_]+)_[^/]+/(?P<container_name>[^/]+)/[^/]+\.log'
             type: regex_parser
