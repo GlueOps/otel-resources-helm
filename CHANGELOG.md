@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.1.0...v1.2.0) (2026-12-27)
+
+
+### Features
+
+* **collector:** send logs through loki-gateway ([#25](https://github.com/GlueOps/otel-resources-helm/issues/25)) ([5018dcd](https://github.com/GlueOps/otel-resources-helm/commit/5018dcd902dd88ac7fe498feae68c0f5995ecf4c))
+
 ## [1.1.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.0.2...v1.1.0) (2026-12-27)
 
 
