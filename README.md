@@ -10,6 +10,9 @@ OpenTelemetry Collector resources
 helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resources --version 1.0.0
 ```
 
+Every push to a branch also publishes a test chart, version `0.0.0-sha-<full commit>`, at the same address. It is deleted
+after 5 days, so use it only to test.
+
 ## Values
 
 | Key | Type | Default | Description |
