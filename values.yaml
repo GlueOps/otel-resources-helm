@@ -29,10 +29,8 @@ collector:
   # otlp-spans-ip with a new topic ID, and franz-go (>= 1.22, contrib 0.166.0 has 1.22.3) never adopts a recreated topic's
   # ID. kafka/ip_agg then fails every export with UNKNOWN_TOPIC_ID (otelcol_exporter_send_failed_spans_total
   # {exporter="kafka/ip_agg"} climbs, ip-agg-streams sees no input) until the collector pods restart; no exporter setting
-  # changes that. span_metrics is not affected. Tempo's distributors hit the same problem with tempo-traces, so the Tempo
-  # export fails too until they restart. After a broker restart run both:
-  #   kubectl -n glueops-core-monitoring rollout restart deployment/glueops-core-tempo-distributor
-  #   kubectl -n glueops-core-monitoring rollout restart daemonset/otel-collector
+  # changes that. span_metrics is not affected. In k8s-monitoring-helm, a new broker pod restarts the collector and the
+  # Tempo components that use the broker (restart-clients in apps-tempo.yaml).
   ipAggKafka:
     # -- also export spans to Kafka for ip-agg-streams
     enabled: true
