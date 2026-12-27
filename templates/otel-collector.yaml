@@ -6,6 +6,9 @@ metadata:
   namespace: glueops-core-monitoring
 spec:
   mode: daemonset
+  # Run on every node, whatever its taints, or that node's logs are lost.
+  tolerations:
+    - operator: Exists
   # Requests take the agent out of BestEffort QoS (first to be evicted / OOM-killed under node pressure). Only memory is
   # limited: memory_limiter's limit_percentage is computed from the container memory limit (without one it would be a
   # percentage of the whole node), and no CPU limit so the agent isn't throttled into dropping data.
@@ -20,17 +23,34 @@ spec:
     # limit; a GOMEMLIMIT in spec.env takes precedence over the operator's.
     - name: GOMEMLIMIT
       value: {{ div (mul .Values.collector.memoryLimitMiB 80) 100 }}MiB
+  # Root, to read the node's logs and write log-positions, which kubelet creates for root.
+  securityContext:
+    runAsUser: 0
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
   volumes:
    - name: varlog
      hostPath:
         path: /var/log
+   # How far each log file was read, so a restarted collector carries on from there. In /run, so a reboot clears it: a
+   # file damaged by a power loss would stop the collector from starting.
+   - name: log-positions
+     hostPath:
+        path: /run/otel-collector
+        type: DirectoryOrCreate
   volumeMounts:
     - mountPath: /var/log
       name: varlog
       readOnly: true
+    - mountPath: /run/otel-collector
+      name: log-positions
   config:
     # Component types use the new upstream names (file_log, otlp_grpc, otlp_http, span_metrics); the old ones are only
     # deprecated aliases. prometheusremotewrite keeps its old name: prometheus_remote_write needs collector >= 0.163.
+    extensions:
+      file_storage:
+        directory: /run/otel-collector
     receivers:
       file_log/multilang:
         include:
@@ -63,7 +83,12 @@ spec:
             to: resource["service.name"]
             type: copy
         poll_interval: 200ms
-        start_at: end
+        # Only for files without a saved position, such as those of pods that started while the collector was down.
+        start_at: beginning
+        storage: file_storage
+        # Without it, lines the memory limiter refuses while catching up are dropped.
+        retry_on_failure:
+          enabled: true
       otlp:
         protocols:
           grpc:
@@ -100,6 +125,9 @@ spec:
           sizer: bytes
           queue_size: {{ mul .Values.collector.traceExport.queueMiB 1048576 }}
       otlp_http/loki:
+        # One at a time, in order: Loki rejects lines more than a minute older than the newest in their stream.
+        sending_queue:
+          num_consumers: 1
         headers:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         logs_endpoint: http://loki-write-headless.glueops-core-monitoring:3100/otlp/v1/logs
@@ -258,6 +286,8 @@ spec:
         # Replaces the deprecated dimensions_cache_size.
         aggregation_cardinality_limit: {{ .Values.collector.spanmetrics.aggregationCardinalityLimit }}
     service:
+      extensions:
+        - file_storage
       telemetry:
         metrics:
           readers:
