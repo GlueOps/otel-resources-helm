@@ -11,4 +11,7 @@
 helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resources --version {{ template "chart.version" . }}
 ```
 
+Every push to a branch also publishes a test chart, version `0.0.0-sha-<full commit>`, at the same address. It is deleted
+after 5 days, so use it only to test.
+
 {{ template "chart.valuesSection" . }}
