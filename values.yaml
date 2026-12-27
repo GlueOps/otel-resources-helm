@@ -39,7 +39,7 @@ collector:
     # -- Kafka brokers
     brokers:
       - glueops-core-tempo-kafka.glueops-core-monitoring.svc.cluster.local:9092
-    # -- topic ip-agg-streams reads (create it with enough partitions first; ip-agg-streams' init container does)
+    # -- topic ip-agg-streams reads. Auto-created with the broker's defaults if missing; ip-agg-streams applies its limits
     topic: otlp-spans-ip
     # -- otlp_proto (smaller) or otlp_json; must match ip-agg-streams' INPUT_FORMAT
     encoding: otlp_proto
