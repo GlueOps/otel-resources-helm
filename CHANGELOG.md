@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.0.2...v1.1.0) (2026-12-27)
+
+
+### Features
+
+* **collector:** run on every node and keep its place in the logs across restarts ([#23](https://github.com/GlueOps/otel-resources-helm/issues/23)) ([6dfdacd](https://github.com/GlueOps/otel-resources-helm/commit/6dfdacd51ac9a94c661d708d5a3ca1dca68ae830))
+
 ## [1.0.2](https://github.com/GlueOps/otel-resources-helm/compare/v1.0.1...v1.0.2) (2026-12-27)
 
 
