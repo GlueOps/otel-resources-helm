@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.5.1...v1.6.0) (2026-12-28)
+
+
+### Features
+
+* **collector:** hide URL parameters in traces and count only real requests ([#43](https://github.com/GlueOps/otel-resources-helm/issues/43)) ([fb72c52](https://github.com/GlueOps/otel-resources-helm/commit/fb72c522076c50ae4a9d1ba9ed4294b1c4a55459))
+
 ## [1.5.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.5.0...v1.5.1) (2026-12-28)
 
 
