@@ -62,6 +62,9 @@ collector:
       - client.address
       - http.client_ip
       - net.peer.ip
+    # -- client addresses that are not counted: private, carrier-grade NAT, loopback and link-local ranges. Visitors of apps
+    # that only record the proxy's address (Python and .NET ignore X-Forwarded-For) are not counted either.
+    internalAddressRegex: '^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|::1$|(?i:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):)'
   # -- Prometheus remote-write endpoints; every metric is written to each one. One per kube-prometheus-stack replica
   # (pod DNS through the operator's headless prometheus-operated Service), so both replicas hold the full data.
   remoteWriteEndpoints:

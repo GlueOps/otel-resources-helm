@@ -29,6 +29,7 @@ after 5 days, so use it only to test.
 | collector.ipAggKafka.brokers | list | `["glueops-core-tempo-kafka.glueops-core-monitoring.svc.cluster.local:9092"]` | Kafka brokers |
 | collector.ipAggKafka.enabled | bool | `true` | also export spans to Kafka for ip-agg-streams |
 | collector.ipAggKafka.encoding | string | `"otlp_proto"` | otlp_proto (smaller) or otlp_json; must match ip-agg-streams' INPUT_FORMAT |
+| collector.ipAggKafka.internalAddressRegex | string | `"^(10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.|::1$|(?i:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):)"` | client addresses that are not counted: private, carrier-grade NAT, loopback and link-local ranges. Visitors of apps that only record the proxy's address (Python and .NET ignore X-Forwarded-For) are not counted either. |
 | collector.ipAggKafka.keepAttributes | list | `["client.address","http.client_ip","net.peer.ip"]` | span attributes kept on the copy (the client IP, in ip-agg-streams' IP_ATTRIBUTES order). Every other span attribute (http.target, http.route, http.method, ...), the span name, span events and all resource and scope attributes are dropped before Kafka; Tempo still gets the full spans. |
 | collector.ipAggKafka.queueMiB | int | `16` | in-memory queue cap in MiB for the Kafka exporter; spans past it are dropped for this copy only |
 | collector.ipAggKafka.topic | string | `"otlp-spans-ip"` | topic ip-agg-streams reads. Auto-created with the broker's defaults if missing; ip-agg-streams applies its limits |

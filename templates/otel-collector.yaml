@@ -316,9 +316,20 @@ spec:
           - context: span
             statements:
               - keep_keys(attributes, {{ toJson .keepAttributes }})
+              # Some agents write IPv4 as ::ffff:1.2.3.4, which would count one client twice.
+              - replace_all_patterns(attributes, "value", "^::ffff:([0-9.]+)$", "$$1")
+              {{- range .keepAttributes }}
+              - delete_key(attributes, {{ . | quote }}) where IsMatch(attributes[{{ . | quote }}], {{ $.Values.collector.ipAggKafka.internalAddressRegex | quote }})
+              {{- end }}
               # the span name often carries the route ("GET /api/items/{id}")
               - set(name, "")
               - set(status.message, "")
+      # Requests from inside the cluster (health checks, Prometheus, other apps) have no address left.
+      filter/ip_agg_internal:
+        error_mode: ignore
+        traces:
+          span:
+            - Len(attributes) == 0
       {{- end }}
       {{- end }}
     connectors:
@@ -464,6 +475,7 @@ spec:
           processors:
             - filter/ip_agg
             - transform/ip_agg
+            - filter/ip_agg_internal
             - batch
           exporters:
             - kafka/ip_agg
