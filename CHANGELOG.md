@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/GlueOps/otel-resources-helm/compare/v1.2.1...v1.2.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **collector:** stop storing duplicate and reader details with every log line ([#29](https://github.com/GlueOps/otel-resources-helm/issues/29)) ([765ab00](https://github.com/GlueOps/otel-resources-helm/commit/765ab00147ed796919d1c27d9aaf2505a5a7a9c7))
+
 ## [1.2.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.2.0...v1.2.1) (2026-12-28)
 
 
