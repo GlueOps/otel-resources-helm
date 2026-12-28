@@ -315,6 +315,12 @@ spec:
               - set(version, "")
           - context: span
             statements:
+              # The Python and .NET agents put the proxy into client.address. The visitor is the first address in
+              # X-Forwarded-For, which the Instrumentation below makes them record.
+              {{- range list "x-forwarded-for" "x_forwarded_for" }}
+              - set(attributes["client.address"], attributes["http.request.header.{{ . }}"][0]) where attributes["http.request.header.{{ . }}"] != nil
+              {{- end }}
+              - replace_pattern(attributes["client.address"], "^\\s*([^,\\s]*).*$", "$$1") where attributes["client.address"] != nil
               - keep_keys(attributes, {{ toJson .keepAttributes }})
               # Some agents write IPv4 as ::ffff:1.2.3.4, which would count one client twice.
               - replace_all_patterns(attributes, "value", "^::ffff:([0-9.]+)$", "$$1")
@@ -513,8 +519,14 @@ spec:
       # The click add-on wraps a server started with "python -m uvicorn" in one endless span, so all requests share a trace.
       - name: OTEL_PYTHON_DISABLED_INSTRUMENTATIONS
         value: click
+      # For the visitor's address in Top IPs; see transform/ip_agg.
+      - name: OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SERVER_REQUEST
+        value: x-forwarded-for
   dotnet:
     image: {{ .Values.instrumentation.images.dotnet }}
+    env:
+      - name: OTEL_DOTNET_AUTO_TRACES_ASPNETCORE_INSTRUMENTATION_CAPTURE_REQUEST_HEADERS
+        value: x-forwarded-for
   # The Apache/nginx webserver module only has an OTLP/gRPC exporter, so it keeps the gRPC port.
   apacheHttpd:
     image: {{ .Values.instrumentation.images.apacheHttpd }}
