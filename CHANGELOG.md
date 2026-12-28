@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.2.2...v1.3.0) (2026-12-28)
+
+
+### Features
+
+* **instrumentation:** send the current HTTP names from Python and Node.js ([#31](https://github.com/GlueOps/otel-resources-helm/issues/31)) ([9c52c91](https://github.com/GlueOps/otel-resources-helm/commit/9c52c912b6d4ed4b76614a38334b5f45f457097d))
+
+
+### Bug Fixes
+
+* **instrumentation:** update the Python agent to 0.67b1 ([#33](https://github.com/GlueOps/otel-resources-helm/issues/33)) ([d221b0a](https://github.com/GlueOps/otel-resources-helm/commit/d221b0ab33fc62558bcf8eef587cf49e39b1aafb))
+
 ## [1.2.2](https://github.com/GlueOps/otel-resources-helm/compare/v1.2.1...v1.2.2) (2026-12-28)
 
 
