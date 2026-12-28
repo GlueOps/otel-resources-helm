@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.3.0...v1.3.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ip-agg:** count only outside clients, each under one address ([#34](https://github.com/GlueOps/otel-resources-helm/issues/34)) ([556289e](https://github.com/GlueOps/otel-resources-helm/commit/556289eeeb9f5765b1bf4424363a6cc826f2d789))
+
 ## [1.3.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.2.2...v1.3.0) (2026-12-28)
 
 
