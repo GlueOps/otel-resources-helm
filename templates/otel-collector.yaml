@@ -128,7 +128,7 @@ spec:
       otlp_http/loki:
         # One at a time, in order: Loki rejects lines more than a minute older than the newest in their stream.
         # The byte cap keeps a Loki outage from filling the memory that traces and metrics share. When the queue is full,
-        # reading the log files pauses instead of dropping lines.
+        # reading the log files pauses; lines are only lost if a file is rotated before it is read.
         sending_queue:
           num_consumers: 1
           sizer: bytes
@@ -137,6 +137,15 @@ spec:
         retry_on_failure:
           enabled: true
           max_elapsed_time: {{ .Values.collector.logExport.retryMaxElapsedTime }}
+        headers:
+          X-Scope-OrgID: "{{ .Values.captain_domain }}"
+        logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
+      # Logs that apps send over OTLP. Dropped when the queue is full: waiting would pile up their requests in memory.
+      otlp_http/loki_otlp:
+        sending_queue:
+          num_consumers: 1
+          sizer: bytes
+          queue_size: {{ mul .Values.collector.logExport.otlpQueueMiB 1048576 }}
         headers:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
@@ -181,6 +190,11 @@ spec:
       batch:
         send_batch_max_size: 2048
         send_batch_size: 1024
+        timeout: 1s
+      # Smaller, because a batch bigger than the whole Loki queue is dropped: 2048 lines of over 8 KB would be.
+      batch/logs:
+        send_batch_max_size: 256
+        send_batch_size: 256
         timeout: 1s
       # Percentages of the container memory limit: with 512Mi, hard limit ~409Mi (data refused + forced GC) and soft
       # limit ~281Mi (hard minus the 25% spike: data refused with retryable errors).
@@ -315,12 +329,19 @@ spec:
         logs:
           processors:
             - memory_limiter
-            - batch
+            - batch/logs
           exporters:
             - otlp_http/loki
           receivers:
-            - otlp
             - file_log/multilang
+        logs/otlp:
+          processors:
+            - memory_limiter
+            - batch/logs
+          exporters:
+            - otlp_http/loki_otlp
+          receivers:
+            - otlp
         # Metrics sent by apps. The otlp receiver must be in a metrics pipeline: a receiver only serves the signals of
         # the pipelines that reference it, so without it the collector answers OTLP metric exports with gRPC
         # Unimplemented / HTTP 404.

@@ -19,7 +19,9 @@ collector:
     # -- how long a failed log batch is retried before it is dropped; the batches behind it wait
     retryMaxElapsedTime: 1h
     # -- in-memory queue cap in MiB of serialized logs; past it, reading the log files pauses
-    queueMiB: 32
+    queueMiB: 16
+    # -- the same for logs that apps send over OTLP; past it, they are dropped
+    otlpQueueMiB: 8
   # Queue of each Prometheus remote-write exporter.
   metricExport:
     # -- batches kept per Prometheus replica while it is unreachable; newer ones are dropped for that replica only
