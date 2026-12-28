@@ -35,6 +35,7 @@ OpenTelemetry SDK:
 - Values of parameters whose names look secret, such as `token`, `password`, `code` or `email`, are always replaced with
   `REDACTED`. This goes by the name, so a secret under another name stays visible. Don't use `keep` for an app that has such
   secrets in its URLs.
+- In error messages, all parameter values are hidden, even with `keep`.
 - .NET: our agent hides the values itself. Also set `OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION` and
   `OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION` to `true`.
 - With our agents, the pod annotation `resource.opentelemetry.io/glueops.url_parameters: keep` does the same.
@@ -45,8 +46,8 @@ Not covered: secrets in the path of a URL, in log lines and in Traefik's access 
 
 ### What the request metrics count
 
-Request rates, error rates and response times (`span_metrics_*`) leave out health checks from Kubernetes and from AWS and
-Google load balancers, and Prometheus. They are recognized by their user agent, which anyone can fake, so don't use these
+Request rates, error rates and response times (`span_metrics_*`) leave out requests from Prometheus and health checks from
+Kubernetes, AWS load balancers and Google load balancers. They are recognized by their user agent, which anyone can fake, so don't use these
 numbers to detect abuse. Their traces are still in Tempo.
 
 Known issue: Next.js reports each request twice, once without a user agent, so its health checks still count. The table "Who
@@ -60,5 +61,8 @@ name. The namespace is filled in the same way, so the label `job` is `<namespace
 
 Set `service.instance.id` yourself if the app uses the host network or runs several processes in one pod, such as gunicorn
 workers. They can't be told apart otherwise.
+
+If you run your own OpenTelemetry Collector as a gateway, add the `k8s_attributes` processor to it. Data without pod and
+namespace would otherwise get those of the gateway.
 
 {{ template "chart.valuesSection" . }}

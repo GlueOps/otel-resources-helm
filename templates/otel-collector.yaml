@@ -246,7 +246,7 @@ spec:
               - set(attributes["peer.service"], attributes["server.address"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["server.address"] != nil and not IsMatch(attributes["server.address"], "^[0-9.]+$|:")
       # URL parameters can hold secrets and personal data. An app keeps them with the resource attribute
       # glueops.url_parameters=keep (see the README); the values of names that look secret are hidden even then. All
-      # attributes, because frameworks keep copies of the URL (next.span_name, the referer). After transform/http_names,
+      # attributes, because frameworks keep copies of the URL (next.span_name). After transform/http_names,
       # which adds original_name.
       transform/url_parameters:
         error_mode: ignore
@@ -256,12 +256,15 @@ spec:
               - resource.attributes["glueops.url_parameters"] != "keep"
             statements:
               - set(attributes["url.query"], "REDACTED") where attributes["url.query"] != nil and attributes["url.query"] != ""
-              - replace_all_patterns(attributes, "value", "(?s)^((?:fetch )?(?:[A-Z]+ )?(?:[a-z]+://|/)[^?#\\s]*)[?#].*$", "$$1?REDACTED")
+              # A "?" in a route marks an optional part (/users/:id?), and the route is a metric label.
+              - set(cache["route"], attributes["http.route"])
+              - replace_all_patterns(attributes, "value", "(?s)^((?:fetch )?(?:[A-Z]+ ){0,2}(?:[a-z]+://|/)[^?#\\s]*)[?#].*$", "$$1?REDACTED")
+              - set(attributes["http.route"], cache["route"]) where cache["route"] != nil
           - context: span
             conditions:
               - resource.attributes["glueops.url_parameters"] == "keep"
             statements:
-              - replace_all_patterns(attributes, "value", "(?i)((?:^|[?&;#])(?:[^=&#?\\s]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|auth[-_]?key|subscription[-_]?key|signature|credential|session|verifier|assertion|saml|email)[^=&#?\\s]*|code|key|sig|auth|authorization|jwt|pass|pw|otp|pin|sid|ticket|state))=[^&#\\s]*", "$$1=REDACTED")
+              - replace_all_patterns(attributes, "value", "(?i)((?:^|[?&;#])(?:[^=&#?\\s]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|auth[-_]?key|auth[-_]?code|passcode|subscription[-_]?key|signature|credential|session|verifier|assertion|saml|email)[^=&#?\\s]*|code|key|sig|auth|authorization|jwt|pass|pw|otp|pin|sid|ticket|state))=[^&#\\s]*", "$$1=REDACTED")
           - context: span
             statements:
               # user:password@ in a URL
@@ -270,8 +273,7 @@ spec:
               - replace_pattern(status.message, "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
           - context: spanevent
             statements:
-              - replace_pattern(attributes["exception.message"], "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
-              - replace_pattern(attributes["exception.stacktrace"], "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
+              - replace_all_patterns(attributes, "value", "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
       # Apps with their own SDK often do not say which pod and namespace they are in. Their pods would then all write one
       # metric series, with wrong numbers. The pod is found by the address of the connection, so this must run before
       # batch. No wait_for_metadata: the collector would not start while the Kubernetes API is down.
@@ -305,7 +307,7 @@ spec:
             {{- range list "user_agent.original" "http.user_agent" }}
             - kind == SPAN_KIND_SERVER and IsMatch(attributes["{{ . }}"], "^(kube-probe|ELB-HealthChecker|GoogleHC|Prometheus)/")
             {{- end }}
-      # Start-up arguments can hold secrets, and every trace would show them.
+      # Start-up arguments can hold secrets, and every trace and every log line sent over OTLP would show them.
       resource/no_arguments:
         attributes:
           - key: process.command_args
@@ -482,7 +484,6 @@ spec:
             - memory_limiter
             - k8s_attributes
             - transform/pod_identity
-            - resource/no_arguments
             - transform/cardinality
             - filter/cardinality
             {{- if eq .Values.collector.cardinalityGuardian.mode "drop" }}
@@ -514,7 +515,6 @@ spec:
         metrics:
           processors:
             - memory_limiter
-            - resource/no_arguments
             - batch
           exporters:
             {{- range $i, $_ := .Values.collector.remoteWriteEndpoints }}
