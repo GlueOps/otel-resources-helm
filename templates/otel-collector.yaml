@@ -489,8 +489,15 @@ spec:
     image: {{ .Values.instrumentation.images.java }}
   nodejs:
     image: {{ .Values.instrumentation.images.nodejs }}
+    # The current OpenTelemetry names for HTTP attributes and metrics. These agents still default to the old ones.
+    env:
+      - name: OTEL_SEMCONV_STABILITY_OPT_IN
+        value: http
   python:
     image: {{ .Values.instrumentation.images.python }}
+    env:
+      - name: OTEL_SEMCONV_STABILITY_OPT_IN
+        value: http
   dotnet:
     image: {{ .Values.instrumentation.images.dotnet }}
   # The Apache/nginx webserver module only has an OTLP/gRPC exporter, so it keeps the gRPC port.
