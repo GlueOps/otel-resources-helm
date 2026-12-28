@@ -215,7 +215,7 @@ spec:
               # Some frameworks (Next.js, Flask, Apache) put the raw URL in the name, which is a metric label. HTTP spans
               # become "<method> <route>", or only the method without a route; the original name stays on the span.
               # Database and RPC calls over HTTP (Elasticsearch, S3) keep their names.
-              - set_semconv_span_name("1.37.0", "original_name") where attributes["http.method"] != nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["rpc.system"] == nil
+              - set_semconv_span_name("1.37.0", "original_name") where attributes["http.method"] != nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["rpc.system"] == nil and attributes["rpc.system.name"] == nil
       # Steps inside an app get no span metrics: nothing shows them, and some frameworks create several per request.
       filter/internal_spans:
         error_mode: ignore
