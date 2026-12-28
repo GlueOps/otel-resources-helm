@@ -498,6 +498,9 @@ spec:
     env:
       - name: OTEL_SEMCONV_STABILITY_OPT_IN
         value: http
+      # The click add-on wraps a server started with "python -m uvicorn" in one endless span, so all requests share a trace.
+      - name: OTEL_PYTHON_DISABLED_INSTRUMENTATIONS
+        value: click
   dotnet:
     image: {{ .Values.instrumentation.images.dotnet }}
   # The Apache/nginx webserver module only has an OTLP/gRPC exporter, so it keeps the gRPC port.
