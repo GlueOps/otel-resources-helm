@@ -315,11 +315,12 @@ spec:
               - set(version, "")
           - context: span
             statements:
-              # The Python and .NET agents put the proxy into client.address. The visitor is the first address in
-              # X-Forwarded-For, which the Instrumentation below makes them record.
+              # The Python, .NET and nginx agents record the proxy as the client. The visitor is the first address in
+              # X-Forwarded-For, which the Instrumentation below makes them record: as a list, or as text by nginx.
               {{- range list "x-forwarded-for" "x_forwarded_for" }}
               - set(attributes["client.address"], attributes["http.request.header.{{ . }}"][0]) where attributes["http.request.header.{{ . }}"] != nil
               {{- end }}
+              - set(attributes["client.address"], attributes["http.request.header.X-Forwarded-For"]) where attributes["http.request.header.X-Forwarded-For"] != nil
               - replace_pattern(attributes["client.address"], "^\\s*([^,\\s]*).*$", "$$1") where attributes["client.address"] != nil
               - keep_keys(attributes, {{ toJson .keepAttributes }})
               # Some agents write IPv4 as ::ffff:1.2.3.4, which would count one client twice.
@@ -538,6 +539,8 @@ spec:
     attrs:
       - name: NginxModuleOtelExporterEndpoint
         value: http://otel-collector.glueops-core-monitoring.svc.cluster.local:4317
+      - name: NginxModuleRequestHeaders
+        value: X-Forwarded-For
   propagators:
     - tracecontext
     - baggage
