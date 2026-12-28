@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.3.1...v1.4.0) (2026-12-28)
+
+
+### Features
+
+* **ip-agg:** count the visitors of Python, .NET and nginx apps ([#36](https://github.com/GlueOps/otel-resources-helm/issues/36)) ([9e39007](https://github.com/GlueOps/otel-resources-helm/commit/9e390075b40e9fe5b8504f314d8011e53de868d5))
+
 ## [1.3.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.3.0...v1.3.1) (2026-12-28)
 
 
