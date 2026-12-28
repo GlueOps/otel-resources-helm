@@ -105,7 +105,7 @@ instrumentation:
     # -- Node.js agent image, tag only
     nodejs: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.76.0
     # -- Python agent image, tag only
-    python: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.63b1
+    python: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1
     # -- .NET agent image, tag only
     dotnet: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.15.0
     # -- Apache module image, tag only
