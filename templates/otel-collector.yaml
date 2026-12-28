@@ -86,9 +86,10 @@ spec:
         # Only for files without a saved position, such as those of pods that started while the collector was down.
         start_at: beginning
         storage: file_storage
-        # Without it, lines the memory limiter refuses while catching up are dropped.
+        # Without it, lines the memory limiter refuses while catching up are dropped. 0 = no time limit (default 5m).
         retry_on_failure:
           enabled: true
+          max_elapsed_time: 0
       otlp:
         protocols:
           grpc:
@@ -126,8 +127,16 @@ spec:
           queue_size: {{ mul .Values.collector.traceExport.queueMiB 1048576 }}
       otlp_http/loki:
         # One at a time, in order: Loki rejects lines more than a minute older than the newest in their stream.
+        # The byte cap keeps a Loki outage from filling the memory that traces and metrics share. When the queue is full,
+        # reading the log files pauses instead of dropping lines.
         sending_queue:
           num_consumers: 1
+          sizer: bytes
+          queue_size: {{ mul .Values.collector.logExport.queueMiB 1048576 }}
+          block_on_overflow: true
+        retry_on_failure:
+          enabled: true
+          max_elapsed_time: {{ .Values.collector.logExport.retryMaxElapsedTime }}
         headers:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
@@ -136,6 +145,10 @@ spec:
       {{- range $i, $endpoint := .Values.collector.remoteWriteEndpoints }}
       prometheusremotewrite/{{ $i }}:
         endpoint: {{ $endpoint }}
+        # Counted in batches. The default (10000) outgrows the memory limit while a replica is down, and then traces and
+        # logs are refused too. The other replica still gets everything.
+        remote_write_queue:
+          queue_size: {{ $.Values.collector.metricExport.queueBatches }}
         target_info:
           enabled: true
       {{- end }}
@@ -277,7 +290,9 @@ spec:
         series_expiration: {{ .Values.collector.spanmetrics.seriesExpiration }}
         metrics_flush_interval: 15s
         namespace: span.metrics
+        # service.namespace ends up in the job label, so apps with the same name in two namespaces stay apart.
         resource_metrics_key_attributes:
+          - service.namespace
           - service.name
           - telemetry.sdk.language
           - telemetry.sdk.name

@@ -14,6 +14,16 @@ collector:
     # -- in-memory queue cap in MiB of serialized spans (in-memory size is a few times larger); keep it well under
     # memoryLimitMiB
     queueMiB: 32
+  # Retry and queue of the log exporter to Loki.
+  logExport:
+    # -- how long a failed log batch is retried before it is dropped; the batches behind it wait
+    retryMaxElapsedTime: 1h
+    # -- in-memory queue cap in MiB of serialized logs; past it, reading the log files pauses
+    queueMiB: 32
+  # Queue of each Prometheus remote-write exporter.
+  metricExport:
+    # -- batches kept per Prometheus replica while it is unreachable; newer ones are dropped for that replica only
+    queueBatches: 100
   spanmetrics:
     # -- max unique span-metric dimension combinations tracked per service, in each collector pod; extra combinations go
     # to an otel.metric.overflow="true" series. 0 disables the limit.
