@@ -47,22 +47,40 @@ Not covered: secrets in the path of a URL, in log lines and in Traefik's access 
 ### What the request metrics count
 
 Request rates, error rates and response times (`span_metrics_*`) leave out requests from Prometheus and health checks from
-Kubernetes, AWS load balancers and Google load balancers. They are recognized by their user agent, which anyone can fake, so don't use these
-numbers to detect abuse. Their traces are still in Tempo.
+Kubernetes, AWS load balancers and Google load balancers. They are recognized by their user agent, which anyone can fake, so
+don't use these numbers to detect abuse. Their traces are still in Tempo.
 
 Known issue: Next.js reports each request twice, once without a user agent, so its health checks still count. The table "Who
 calls this app" and the apps' own `http_server_*` metrics also include health checks.
 
-### Metrics from your own SDK
+### Apps with their own OpenTelemetry SDK, such as Go
 
-Each pod has its own series, told apart by the label `instance`: the `service.instance.id` your app sends, or else the pod
-name. The namespace is filled in the same way, so the label `job` is `<namespace>/<app>`. For the whole app, use
-`sum by (job) (rate(my_requests_total[5m]))`.
+**Known issue:** if such an app doesn't say which pod it is, all its pods write to the same metric series and the numbers are
+wrong. Apps that use our agents are not affected.
 
-Set `service.instance.id` yourself if the app uses the host network or runs several processes in one pod, such as gunicorn
-workers. They can't be told apart otherwise.
+**Required:** add this annotation to the pod template of every app that sends metrics with its own SDK. It installs nothing in
+the app. It only sets the standard `OTEL_*` variables: the app's name, namespace and pod, and the address of the collector.
 
-If you run your own OpenTelemetry Collector as a gateway, add the `k8s_attributes` processor to it. Data without pod and
-namespace would otherwise get those of the gateway.
+```yaml
+# Deployment: spec.template.metadata.annotations
+instrumentation.opentelemetry.io/inject-sdk: glueops-core-monitoring/default-unpinned
+```
+
+- The app's SDK has to read these variables. If the code sets its own resource, it must include them, in Go with
+  `resource.WithFromEnv()`.
+- The address is for OTLP over HTTP (port 4318). For gRPC, set `OTEL_EXPORTER_OTLP_ENDPOINT` yourself, with port 4317.
+- Several processes in one pod, such as gunicorn workers, each need their own `service.instance.id`.
+
+Without the annotation, set the pod name yourself:
+
+```yaml
+# Deployment: spec.template.spec.containers[].env
+- name: POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: service.instance.id=$(POD_NAME)
+```
 
 {{ template "chart.valuesSection" . }}
