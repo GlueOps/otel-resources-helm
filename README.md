@@ -13,6 +13,53 @@ helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resou
 Every push to a branch also publishes a test chart, version `0.0.0-sha-<full commit>`, at the same address. It is deleted
 after 5 days, so use it only to test.
 
+## For app teams
+
+### URL parameters in traces
+
+URL parameters can contain passwords, tokens and personal data, so traces don't show them:
+`https://example.com/search?q=shoes` is stored as `https://example.com/search?REDACTED`.
+
+To keep them for one app, set this environment variable on its container. It works with our agents and with your own
+OpenTelemetry SDK:
+
+```yaml
+# Deployment: spec.template.spec.containers[].env
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: glueops.url_parameters=keep
+```
+
+- If the variable is already set, add it after a comma: `team=shop,glueops.url_parameters=keep`.
+- Spelling and lower case matter. With a typo, the parameters stay hidden.
+- Values of parameters whose names look secret, such as `token`, `password`, `code` or `email`, are always replaced with
+  `REDACTED`. This goes by the name, so a secret under another name stays visible. Don't use `keep` for an app that has such
+  secrets in its URLs.
+- .NET: our agent hides the values itself. Also set `OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION` and
+  `OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION` to `true`.
+- With our agents, the pod annotation `resource.opentelemetry.io/glueops.url_parameters: keep` does the same.
+
+To check it, send a request and search in Grafana (Explore, Tempo) for `{ resource.glueops.url_parameters = "keep" }`.
+
+Not covered: secrets in the path of a URL, in log lines and in Traefik's access logs.
+
+### What the request metrics count
+
+Request rates, error rates and response times (`span_metrics_*`) leave out health checks from Kubernetes and from AWS and
+Google load balancers, and Prometheus. They are recognized by their user agent, which anyone can fake, so don't use these
+numbers to detect abuse. Their traces are still in Tempo.
+
+Known issue: Next.js reports each request twice, once without a user agent, so its health checks still count. The table "Who
+calls this app" and the apps' own `http_server_*` metrics also include health checks.
+
+### Metrics from your own SDK
+
+Each pod has its own series, told apart by the label `instance`: the `service.instance.id` your app sends, or else the pod
+name. The namespace is filled in the same way, so the label `job` is `<namespace>/<app>`. For the whole app, use
+`sum by (job) (rate(my_requests_total[5m]))`.
+
+Set `service.instance.id` yourself if the app uses the host network or runs several processes in one pod, such as gunicorn
+workers. They can't be told apart otherwise.
+
 ## Values
 
 | Key | Type | Default | Description |

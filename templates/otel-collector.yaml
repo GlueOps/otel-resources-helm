@@ -23,6 +23,10 @@ spec:
     # limit; a GOMEMLIMIT in spec.env takes precedence over the operator's.
     - name: GOMEMLIMIT
       value: {{ div (mul .Values.collector.memoryLimitMiB 80) 100 }}MiB
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
   # Root, to read the node's logs and write log-positions, which kubelet creates for root.
   securityContext:
     runAsUser: 0
@@ -163,8 +167,10 @@ spec:
         # logs are refused too. The other replica still gets everything.
         remote_write_queue:
           queue_size: {{ $.Values.collector.metricExport.queueBatches }}
+        # Apps' own metrics and the span metrics would write the same target_info series. Prometheus rejects a whole batch
+        # when one of its points is out of order.
         target_info:
-          enabled: true
+          enabled: false
       {{- end }}
       {{- with .Values.collector.ipAggKafka }}
       {{- if .enabled }}
@@ -238,13 +244,68 @@ spec:
               # for databases, which it names itself, nor for IP addresses, which change.
               - set(attributes["peer.service"], attributes["net.peer.name"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["net.peer.name"] != nil and not IsMatch(attributes["net.peer.name"], "^[0-9.]+$|:")
               - set(attributes["peer.service"], attributes["server.address"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["server.address"] != nil and not IsMatch(attributes["server.address"], "^[0-9.]+$|:")
-      # Steps inside an app get no span metrics: nothing shows them, and some frameworks create several per request.
-      filter/internal_spans:
+      # URL parameters can hold secrets and personal data. An app keeps them with the resource attribute
+      # glueops.url_parameters=keep (see the README); the values of names that look secret are hidden even then. All
+      # attributes, because frameworks keep copies of the URL (next.span_name, the referer). After transform/http_names,
+      # which adds original_name.
+      transform/url_parameters:
+        error_mode: ignore
+        trace_statements:
+          - context: span
+            conditions:
+              - resource.attributes["glueops.url_parameters"] != "keep"
+            statements:
+              - set(attributes["url.query"], "REDACTED") where attributes["url.query"] != nil and attributes["url.query"] != ""
+              - replace_all_patterns(attributes, "value", "(?s)^((?:fetch )?(?:[A-Z]+ )?(?:[a-z]+://|/)[^?#\\s]*)[?#].*$", "$$1?REDACTED")
+          - context: span
+            conditions:
+              - resource.attributes["glueops.url_parameters"] == "keep"
+            statements:
+              - replace_all_patterns(attributes, "value", "(?i)((?:^|[?&;#])(?:[^=&#?\\s]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|auth[-_]?key|subscription[-_]?key|signature|credential|session|verifier|assertion|saml|email)[^=&#?\\s]*|code|key|sig|auth|authorization|jwt|pass|pw|otp|pin|sid|ticket|state))=[^&#\\s]*", "$$1=REDACTED")
+          - context: span
+            statements:
+              # user:password@ in a URL
+              - replace_all_patterns(attributes, "value", "^([a-z][a-z0-9+.-]*://)[^/?#@\\s]*@", "$$1")
+              # A failed call to another service puts the whole URL into the error message.
+              - replace_pattern(status.message, "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
+          - context: spanevent
+            statements:
+              - replace_pattern(attributes["exception.message"], "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
+              - replace_pattern(attributes["exception.stacktrace"], "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
+      # Apps with their own SDK often do not say which pod and namespace they are in. Their pods would then all write one
+      # metric series, with wrong numbers. The pod is found by the address of the connection, so this must run before
+      # batch. No wait_for_metadata: the collector would not start while the Kubernetes API is down.
+      k8s_attributes:
+        auth_type: serviceAccount
+        filter:
+          node_from_env_var: NODE_NAME
+        extract:
+          metadata:
+            - k8s.pod.name
+            - k8s.namespace.name
+        pod_association:
+          - sources:
+              - from: connection
+      transform/pod_identity:
+        error_mode: ignore
+        {{- range list "metric_statements" "trace_statements" }}
+        {{ . }}:
+          - context: resource
+            statements:
+              - set(attributes["service.instance.id"], attributes["k8s.pod.name"]) where attributes["service.instance.id"] == nil and attributes["k8s.pod.name"] != nil
+              - set(attributes["service.namespace"], attributes["k8s.namespace.name"]) where attributes["service.namespace"] == nil and attributes["k8s.namespace.name"] != nil
+        {{- end }}
+      # No span metrics for steps inside an app (nothing shows them, and some frameworks create several per request), nor
+      # for health checks and Prometheus, which would count as visitors.
+      filter/span_metrics:
         error_mode: ignore
         traces:
           span:
             - kind == SPAN_KIND_INTERNAL
-      # Start-up arguments can hold secrets, and every trace and target_info would show them.
+            {{- range list "user_agent.original" "http.user_agent" }}
+            - kind == SPAN_KIND_SERVER and IsMatch(attributes["{{ . }}"], "^(kube-probe|ELB-HealthChecker|GoogleHC|Prometheus)/")
+            {{- end }}
+      # Start-up arguments can hold secrets, and every trace would show them.
       resource/no_arguments:
         attributes:
           - key: process.command_args
@@ -419,6 +480,8 @@ spec:
         metrics/otlp:
           processors:
             - memory_limiter
+            - k8s_attributes
+            - transform/pod_identity
             - resource/no_arguments
             - transform/cardinality
             - filter/cardinality
@@ -463,8 +526,11 @@ spec:
         traces:
           processors:
             - memory_limiter
+            - k8s_attributes
+            - transform/pod_identity
             - resource/no_arguments
             - transform/http_names
+            - transform/url_parameters
             - batch
           exporters:
             - otlp_grpc/trace
@@ -478,7 +544,7 @@ spec:
           receivers:
             - forward/span_metrics
           processors:
-            - filter/internal_spans
+            - filter/span_metrics
           exporters:
             - span_metrics
         {{- if .Values.collector.ipAggKafka.enabled }}
@@ -494,6 +560,30 @@ spec:
           exporters:
             - kafka/ip_agg
         {{- end }}
+
+---
+# For k8s_attributes. The operator creates the service account.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-collector
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: otel-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-collector
+subjects:
+  - kind: ServiceAccount
+    name: otel-collector
+    namespace: glueops-core-monitoring
 
 ---
 apiVersion: opentelemetry.io/v1alpha1
