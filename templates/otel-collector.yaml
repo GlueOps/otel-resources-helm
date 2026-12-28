@@ -140,7 +140,8 @@ spec:
         headers:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
-      # Logs that apps send over OTLP. Dropped when the queue is full: waiting would pile up their requests in memory.
+      # Logs that apps send over OTLP. Dropped when the queue is full (a Loki outage, or a burst of over 8 MiB): waiting
+      # would pile up their requests in memory.
       otlp_http/loki_otlp:
         sending_queue:
           num_consumers: 1
