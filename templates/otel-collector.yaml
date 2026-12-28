@@ -115,6 +115,10 @@ spec:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         tls:
           insecure: true
+        # Without it, the collector keeps using the connection to a node that died until Linux gives up on it.
+        keepalive:
+          time: 30s
+          timeout: 10s
         # Rides out a Tempo/Kafka outage (a Kafka broker rescheduled off a dead node takes ~1-2 min). The default queue
         # counts requests (1000 batches of up to 2048 spans), which can outgrow the memory limit before it fills; a byte
         # cap keeps it inside memory_limiter's headroom. Spans still queued past max_elapsed_time are dropped.
@@ -126,7 +130,7 @@ spec:
           sizer: bytes
           queue_size: {{ mul .Values.collector.traceExport.queueMiB 1048576 }}
       otlp_http/loki:
-        # One at a time, in order: Loki rejects lines more than a minute older than the newest in their stream.
+        # One at a time, in order: Loki rejects lines much older than the newest in their stream (half its max_chunk_age).
         # The byte cap keeps a Loki outage from filling the memory that traces and metrics share. When the queue is full,
         # reading the log files pauses; lines are only lost if a file is rotated before it is read.
         sending_queue:
