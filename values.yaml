@@ -14,14 +14,26 @@ collector:
     # -- in-memory queue cap in MiB of serialized spans (in-memory size is a few times larger); keep it well under
     # memoryLimitMiB
     queueMiB: 32
+  # Retry and queue of the log exporter to Loki.
+  logExport:
+    # -- how long a failed log batch is retried before it is dropped; the batches behind it wait
+    retryMaxElapsedTime: 1h
+    # -- in-memory queue cap in MiB of serialized logs; past it, reading the log files pauses
+    queueMiB: 16
+    # -- the same for logs that apps send over OTLP; past it, they are dropped
+    otlpQueueMiB: 8
+  # Queue of each Prometheus remote-write exporter.
+  metricExport:
+    # -- batches kept per Prometheus replica while it is unreachable; newer ones are dropped for that replica only
+    queueBatches: 100
   spanmetrics:
     # -- max unique span-metric dimension combinations tracked per service, in each collector pod; extra combinations go
     # to an otel.metric.overflow="true" series. 0 disables the limit.
-    aggregationCardinalityLimit: 5000
+    aggregationCardinalityLimit: 2000
     # -- a dimension combination with no spans for this long is dropped, which frees its slot under
     # aggregationCardinalityLimit and stops it being re-exported. Active combinations never expire. 0 keeps them until
-    # the pod restarts.
-    seriesExpiration: 5m
+    # the pod restarts. Too short, and the limit no longer holds back an app with IDs in its span names.
+    seriesExpiration: 1h
   # Copy of the SERVER spans, stripped to their client IP, to a Kafka topic for ip-agg-streams, which counts requests
   # per client IP over a rolling 24h window and writes only the top IPs to Prometheus. On by default. The default broker is
   # Tempo's single broker, which already carries all spans; a Kafka outage then delays both Tempo and this copy.
@@ -57,8 +69,8 @@ collector:
     - http://prometheus-glueops-core-kps-prometheus-1.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write
   # Cardinality guards on the metrics apps send over OTLP (not on span metrics or the collector's own metrics).
   cardinalityGuard:
-    # -- data points with an attribute key matching this are dropped: per-entity IDs and raw URLs as labels
-    dropAttributeKeysRegex: '(?i)^(.*[._-])?(user|session|request|trace|span|order|customer|cart|transaction|correlation|message)[._-]?id$|^(url\.(full|path|query)|http\.(url|target))$'
+    # -- data points with an attribute key matching this are dropped: per-entity IDs, e-mail addresses, user names and raw URLs as labels
+    dropAttributeKeysRegex: '(?i)^(.*[._-])?(user|session|request|trace|span|order|customer|cart|transaction|correlation|message|account|device)[._-]?id$|^(.*[._-])?(e?mail|email[._-]?address|user[._-]?name|uuid|guid)$|^(url\.(full|path|query)|http\.(url|target))$'
     # -- data points with more attributes than this are dropped
     maxAttributes: 20
     # -- attribute values are cut to this many characters

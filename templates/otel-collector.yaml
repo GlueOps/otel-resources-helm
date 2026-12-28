@@ -86,9 +86,10 @@ spec:
         # Only for files without a saved position, such as those of pods that started while the collector was down.
         start_at: beginning
         storage: file_storage
-        # Without it, lines the memory limiter refuses while catching up are dropped.
+        # Without it, lines the memory limiter refuses while catching up are dropped. 0 = no time limit (default 5m).
         retry_on_failure:
           enabled: true
+          max_elapsed_time: 0
       otlp:
         protocols:
           grpc:
@@ -126,8 +127,26 @@ spec:
           queue_size: {{ mul .Values.collector.traceExport.queueMiB 1048576 }}
       otlp_http/loki:
         # One at a time, in order: Loki rejects lines more than a minute older than the newest in their stream.
+        # The byte cap keeps a Loki outage from filling the memory that traces and metrics share. When the queue is full,
+        # reading the log files pauses; lines are only lost if a file is rotated before it is read.
         sending_queue:
           num_consumers: 1
+          sizer: bytes
+          queue_size: {{ mul .Values.collector.logExport.queueMiB 1048576 }}
+          block_on_overflow: true
+        retry_on_failure:
+          enabled: true
+          max_elapsed_time: {{ .Values.collector.logExport.retryMaxElapsedTime }}
+        headers:
+          X-Scope-OrgID: "{{ .Values.captain_domain }}"
+        logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
+      # Logs that apps send over OTLP. Dropped when the queue is full (a Loki outage, or a burst of over 8 MiB): waiting
+      # would pile up their requests in memory.
+      otlp_http/loki_otlp:
+        sending_queue:
+          num_consumers: 1
+          sizer: bytes
+          queue_size: {{ mul .Values.collector.logExport.otlpQueueMiB 1048576 }}
         headers:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
@@ -136,6 +155,10 @@ spec:
       {{- range $i, $endpoint := .Values.collector.remoteWriteEndpoints }}
       prometheusremotewrite/{{ $i }}:
         endpoint: {{ $endpoint }}
+        # Counted in batches. The default (10000) outgrows the memory limit while a replica is down, and then traces and
+        # logs are refused too. The other replica still gets everything.
+        remote_write_queue:
+          queue_size: {{ $.Values.collector.metricExport.queueBatches }}
         target_info:
           enabled: true
       {{- end }}
@@ -169,12 +192,47 @@ spec:
         send_batch_max_size: 2048
         send_batch_size: 1024
         timeout: 1s
+      # Smaller, because a batch bigger than the whole Loki queue is dropped: 2048 lines of over 8 KB would be.
+      batch/logs:
+        send_batch_max_size: 256
+        send_batch_size: 256
+        timeout: 1s
       # Percentages of the container memory limit: with 512Mi, hard limit ~409Mi (data refused + forced GC) and soft
       # limit ~281Mi (hard minus the 25% spike: data refused with retryable errors).
       memory_limiter:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 25
+      # Newer agents (Java 2.x, for example) send the renamed HTTP attributes. span_metrics and the dashboards use the old
+      # names, so fill those in when only the new ones are there.
+      transform/http_names:
+        error_mode: ignore
+        trace_statements:
+          - context: span
+            statements:
+              - set(attributes["http.method"], attributes["http.request.method"]) where attributes["http.method"] == nil and attributes["http.request.method"] != nil
+              - set(attributes["http.status_code"], attributes["http.response.status_code"]) where attributes["http.status_code"] == nil and attributes["http.response.status_code"] != nil
+              # Some frameworks (Next.js, Flask, Apache) put the raw URL in the name, which is a metric label. HTTP spans
+              # become "<method> <route>", or only the method without a route; the original name stays on the span.
+              # Database and RPC calls over HTTP (Elasticsearch, S3) keep their names.
+              - set_semconv_span_name("1.37.0", "original_name") where attributes["http.method"] != nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["rpc.system"] == nil and attributes["rpc.system.name"] == nil
+              # Tempo's service graph shows a called service that sends no spans (outside, or down) only by peer.service. Not
+              # for databases, which it names itself, nor for IP addresses, which change.
+              - set(attributes["peer.service"], attributes["net.peer.name"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["net.peer.name"] != nil and not IsMatch(attributes["net.peer.name"], "^[0-9.]+$|:")
+              - set(attributes["peer.service"], attributes["server.address"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["server.address"] != nil and not IsMatch(attributes["server.address"], "^[0-9.]+$|:")
+      # Steps inside an app get no span metrics: nothing shows them, and some frameworks create several per request.
+      filter/internal_spans:
+        error_mode: ignore
+        traces:
+          span:
+            - kind == SPAN_KIND_INTERNAL
+      # Start-up arguments can hold secrets, and target_info would store them.
+      resource/no_arguments:
+        attributes:
+          - key: process.command_args
+            action: delete
+          - key: process.command_line
+            action: delete
       # Guards against cardinality bugs in tenant apps (OTLP metrics only). Data points carrying an ID- or URL-like
       # attribute are dropped instead of having the attribute deleted: deleting it would collapse distinct series into
       # duplicates with wrong values. The other data points of the same app and metric still go through.
@@ -260,13 +318,16 @@ spec:
       # Copy of the OTLP metrics for the report-only cardinality_guardian pipeline.
       forward/cardinality_guardian: {}
       {{- end }}
+      # Hands the spans to the traces/span_metrics pipeline; Tempo still gets all of them.
+      forward/span_metrics: {}
       span_metrics:
         aggregation_temporality: AGGREGATION_TEMPORALITY_CUMULATIVE
         dimensions:
           - default: GET
             name: http.method
           - name: http.status_code
-          - name: http.target
+          # The route, never http.target or the URL: every distinct URL is a new series, and query strings can hold tokens.
+          - name: http.route
           # Client IPs (net.peer.ip, http.client_ip, client.address) are not dimensions: every distinct IP is a new series
           # (about 20 with the histogram buckets), so they filled Prometheus in the IP load test. They stay on the spans
           # and logs, where Tempo and Loki search them.
@@ -277,7 +338,9 @@ spec:
         series_expiration: {{ .Values.collector.spanmetrics.seriesExpiration }}
         metrics_flush_interval: 15s
         namespace: span.metrics
+        # service.namespace ends up in the job label, so apps with the same name in two namespaces stay apart.
         resource_metrics_key_attributes:
+          - service.namespace
           - service.name
           - telemetry.sdk.language
           - telemetry.sdk.name
@@ -300,18 +363,26 @@ spec:
         logs:
           processors:
             - memory_limiter
-            - batch
+            - batch/logs
           exporters:
             - otlp_http/loki
           receivers:
-            - otlp
             - file_log/multilang
+        logs/otlp:
+          processors:
+            - memory_limiter
+            - batch/logs
+          exporters:
+            - otlp_http/loki_otlp
+          receivers:
+            - otlp
         # Metrics sent by apps. The otlp receiver must be in a metrics pipeline: a receiver only serves the signals of
         # the pipelines that reference it, so without it the collector answers OTLP metric exports with gRPC
         # Unimplemented / HTTP 404.
         metrics/otlp:
           processors:
             - memory_limiter
+            - resource/no_arguments
             - transform/cardinality
             - filter/cardinality
             {{- if eq .Values.collector.cardinalityGuardian.mode "drop" }}
@@ -343,6 +414,7 @@ spec:
         metrics:
           processors:
             - memory_limiter
+            - resource/no_arguments
             - batch
           exporters:
             {{- range $i, $_ := .Values.collector.remoteWriteEndpoints }}
@@ -354,15 +426,23 @@ spec:
         traces:
           processors:
             - memory_limiter
+            - transform/http_names
             - batch
           exporters:
             - otlp_grpc/trace
-            - span_metrics
+            - forward/span_metrics
             {{- if .Values.collector.ipAggKafka.enabled }}
             - forward/ip_agg
             {{- end }}
           receivers:
             - otlp
+        traces/span_metrics:
+          receivers:
+            - forward/span_metrics
+          processors:
+            - filter/internal_spans
+          exporters:
+            - span_metrics
         {{- if .Values.collector.ipAggKafka.enabled }}
         # Copy for ip-agg-streams: SERVER spans with only their client IP attribute.
         traces/ip_agg:
