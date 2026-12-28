@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **collector:** survive backend outages and fix span metric labels ([#27](https://github.com/GlueOps/otel-resources-helm/issues/27)) ([c9fe31f](https://github.com/GlueOps/otel-resources-helm/commit/c9fe31f28d365362e8a4768d2d3b565a8e36e407))
+
 ## [1.2.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.1.0...v1.2.0) (2026-12-27)
 
 
