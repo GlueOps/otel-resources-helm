@@ -203,6 +203,15 @@ spec:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 25
+      # Newer agents (Java 2.x, for example) send the renamed HTTP attributes. span_metrics and the dashboards use the old
+      # names, so fill those in when only the new ones are there.
+      transform/http_names:
+        error_mode: ignore
+        trace_statements:
+          - context: span
+            statements:
+              - set(attributes["http.method"], attributes["http.request.method"]) where attributes["http.method"] == nil and attributes["http.request.method"] != nil
+              - set(attributes["http.status_code"], attributes["http.response.status_code"]) where attributes["http.status_code"] == nil and attributes["http.response.status_code"] != nil
       # Guards against cardinality bugs in tenant apps (OTLP metrics only). Data points carrying an ID- or URL-like
       # attribute are dropped instead of having the attribute deleted: deleting it would collapse distinct series into
       # duplicates with wrong values. The other data points of the same app and metric still go through.
@@ -391,6 +400,7 @@ spec:
         traces:
           processors:
             - memory_limiter
+            - transform/http_names
             - batch
           exporters:
             - otlp_grpc/trace
