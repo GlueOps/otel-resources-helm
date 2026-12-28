@@ -163,8 +163,10 @@ spec:
         # logs are refused too. The other replica still gets everything.
         remote_write_queue:
           queue_size: {{ $.Values.collector.metricExport.queueBatches }}
+        # Apps' own metrics and the span metrics would write the same target_info series. Prometheus rejects a whole batch
+        # when one of its points is out of order.
         target_info:
-          enabled: true
+          enabled: false
       {{- end }}
       {{- with .Values.collector.ipAggKafka }}
       {{- if .enabled }}
@@ -238,13 +240,47 @@ spec:
               # for databases, which it names itself, nor for IP addresses, which change.
               - set(attributes["peer.service"], attributes["net.peer.name"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["net.peer.name"] != nil and not IsMatch(attributes["net.peer.name"], "^[0-9.]+$|:")
               - set(attributes["peer.service"], attributes["server.address"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["server.address"] != nil and not IsMatch(attributes["server.address"], "^[0-9.]+$|:")
-      # Steps inside an app get no span metrics: nothing shows them, and some frameworks create several per request.
-      filter/internal_spans:
+      # URL parameters can hold secrets and personal data. An app keeps them with the resource attribute
+      # glueops.url_parameters=keep (see the README); the values of names that look secret are hidden even then. All
+      # attributes, because frameworks keep copies of the URL (next.span_name). After transform/http_names,
+      # which adds original_name.
+      transform/url_parameters:
+        error_mode: ignore
+        trace_statements:
+          - context: span
+            conditions:
+              - resource.attributes["glueops.url_parameters"] != "keep"
+            statements:
+              - set(attributes["url.query"], "REDACTED") where attributes["url.query"] != nil and attributes["url.query"] != ""
+              # A "?" in a route marks an optional part (/users/:id?), and the route is a metric label.
+              - set(cache["route"], attributes["http.route"])
+              - replace_all_patterns(attributes, "value", "(?s)^((?:fetch )?(?:[A-Z]+ ){0,2}(?:[a-z]+://|/)[^?#\\s]*)[?#].*$", "$$1?REDACTED")
+              - set(attributes["http.route"], cache["route"]) where cache["route"] != nil
+          - context: span
+            conditions:
+              - resource.attributes["glueops.url_parameters"] == "keep"
+            statements:
+              - replace_all_patterns(attributes, "value", "(?i)((?:^|[?&;#])(?:[^=&#?\\s]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|auth[-_]?key|auth[-_]?code|passcode|subscription[-_]?key|signature|credential|session|verifier|assertion|saml|email)[^=&#?\\s]*|code|key|sig|auth|authorization|jwt|pass|pw|otp|pin|sid|ticket|state))=[^&#\\s]*", "$$1=REDACTED")
+          - context: span
+            statements:
+              # user:password@ in a URL
+              - replace_all_patterns(attributes, "value", "^([a-z][a-z0-9+.-]*://)[^/?#@\\s]*@", "$$1")
+              # A failed call to another service puts the whole URL into the error message.
+              - replace_pattern(status.message, "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
+          - context: spanevent
+            statements:
+              - replace_all_patterns(attributes, "value", "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
+      # No span metrics for steps inside an app (nothing shows them, and some frameworks create several per request), nor
+      # for health checks and Prometheus, which would count as visitors.
+      filter/span_metrics:
         error_mode: ignore
         traces:
           span:
             - kind == SPAN_KIND_INTERNAL
-      # Start-up arguments can hold secrets, and every trace and target_info would show them.
+            {{- range list "user_agent.original" "http.user_agent" }}
+            - kind == SPAN_KIND_SERVER and IsMatch(attributes["{{ . }}"], "^(kube-probe|ELB-HealthChecker|GoogleHC|Prometheus)/")
+            {{- end }}
+      # Start-up arguments can hold secrets, and every trace and every log line sent over OTLP would show them.
       resource/no_arguments:
         attributes:
           - key: process.command_args
@@ -419,7 +455,6 @@ spec:
         metrics/otlp:
           processors:
             - memory_limiter
-            - resource/no_arguments
             - transform/cardinality
             - filter/cardinality
             {{- if eq .Values.collector.cardinalityGuardian.mode "drop" }}
@@ -451,7 +486,6 @@ spec:
         metrics:
           processors:
             - memory_limiter
-            - resource/no_arguments
             - batch
           exporters:
             {{- range $i, $_ := .Values.collector.remoteWriteEndpoints }}
@@ -465,6 +499,7 @@ spec:
             - memory_limiter
             - resource/no_arguments
             - transform/http_names
+            - transform/url_parameters
             - batch
           exporters:
             - otlp_grpc/trace
@@ -478,7 +513,7 @@ spec:
           receivers:
             - forward/span_metrics
           processors:
-            - filter/internal_spans
+            - filter/span_metrics
           exporters:
             - span_metrics
         {{- if .Values.collector.ipAggKafka.enabled }}

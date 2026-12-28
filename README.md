@@ -13,6 +13,75 @@ helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resou
 Every push to a branch also publishes a test chart, version `0.0.0-sha-<full commit>`, at the same address. It is deleted
 after 5 days, so use it only to test.
 
+## For app teams
+
+### URL parameters in traces
+
+URL parameters can contain passwords, tokens and personal data, so traces don't show them:
+`https://example.com/search?q=shoes` is stored as `https://example.com/search?REDACTED`.
+
+To keep them for one app, set this environment variable on its container. It works with our agents and with your own
+OpenTelemetry SDK:
+
+```yaml
+# Deployment: spec.template.spec.containers[].env
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: glueops.url_parameters=keep
+```
+
+- If the variable is already set, add it after a comma: `team=shop,glueops.url_parameters=keep`.
+- Spelling and lower case matter. With a typo, the parameters stay hidden.
+- Values of parameters whose names look secret, such as `token`, `password`, `code` or `email`, are always replaced with
+  `REDACTED`. This goes by the name, so a secret under another name stays visible. Don't use `keep` for an app that has such
+  secrets in its URLs.
+- In error messages, all parameter values are hidden, even with `keep`.
+- .NET: our agent hides the values itself. Also set `OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION` and
+  `OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION` to `true`.
+- With our agents, the pod annotation `resource.opentelemetry.io/glueops.url_parameters: keep` does the same.
+
+To check it, send a request and search in Grafana (Explore, Tempo) for `{ resource.glueops.url_parameters = "keep" }`.
+
+Not covered: secrets in the path of a URL, in log lines and in Traefik's access logs.
+
+### What the request metrics count
+
+Request rates, error rates and response times (`span_metrics_*`) leave out requests from Prometheus and health checks from
+Kubernetes, AWS load balancers and Google load balancers. They are recognized by their user agent, which anyone can fake, so
+don't use these numbers to detect abuse. Their traces are still in Tempo.
+
+Known issue: Next.js reports each request twice, once without a user agent, so its health checks still count. The table "Who
+calls this app" and the apps' own `http_server_*` metrics also include health checks.
+
+### Apps with their own OpenTelemetry SDK, such as Go
+
+**Known issue:** if such an app doesn't say which pod it is, all its pods write to the same metric series and the numbers are
+wrong. Apps that use our agents are not affected.
+
+**Required:** add this annotation to the pod template of every app that sends metrics with its own SDK. It installs nothing in
+the app. It only sets the standard `OTEL_*` variables: the app's name, namespace and pod, and the address of the collector.
+
+```yaml
+# Deployment: spec.template.metadata.annotations
+instrumentation.opentelemetry.io/inject-sdk: glueops-core-monitoring/default-unpinned
+```
+
+- The app's SDK has to read these variables. If the code sets its own resource, it must include them, in Go with
+  `resource.WithFromEnv()`.
+- The address is for OTLP over HTTP (port 4318). For gRPC, set `OTEL_EXPORTER_OTLP_ENDPOINT` yourself, with port 4317.
+- Several processes in one pod, such as gunicorn workers, each need their own `service.instance.id`.
+
+Without the annotation, set the pod name yourself:
+
+```yaml
+# Deployment: spec.template.spec.containers[].env
+- name: POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: service.instance.id=$(POD_NAME)
+```
+
 ## Values
 
 | Key | Type | Default | Description |
