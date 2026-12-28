@@ -203,6 +203,18 @@ spec:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 25
+      # Loki would store these on every line: copies of its own labels, and how the file was read. Only here at the end,
+      # because joining split lines needs the path and logtag.
+      transform/log_details:
+        error_mode: ignore
+        log_statements:
+          - context: scope
+            statements:
+              - set(name, "")
+              - set(version, "")
+          - context: log
+            statements:
+              - delete_matching_keys(attributes, "^(namespace|pod_name|container_name|service_prefix|log\\.file\\.path|logtag)$")
       # Newer agents (Java 2.x, for example) send the renamed HTTP attributes. span_metrics and the dashboards use the old
       # names, so fill those in when only the new ones are there.
       transform/http_names:
@@ -363,6 +375,7 @@ spec:
         logs:
           processors:
             - memory_limiter
+            - transform/log_details
             - batch/logs
           exporters:
             - otlp_http/loki
