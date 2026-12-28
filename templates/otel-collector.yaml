@@ -216,6 +216,12 @@ spec:
               # become "<method> <route>", or only the method without a route; the original name stays on the span.
               # Database and RPC calls over HTTP (Elasticsearch, S3) keep their names.
               - set_semconv_span_name("1.37.0", "original_name") where attributes["http.method"] != nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["rpc.system"] == nil
+      # Steps inside an app get no span metrics: nothing shows them, and some frameworks create several per request.
+      filter/internal_spans:
+        error_mode: ignore
+        traces:
+          span:
+            - kind == SPAN_KIND_INTERNAL
       # Start-up arguments can hold secrets, and target_info would store them.
       resource/no_arguments:
         attributes:
@@ -308,6 +314,8 @@ spec:
       # Copy of the OTLP metrics for the report-only cardinality_guardian pipeline.
       forward/cardinality_guardian: {}
       {{- end }}
+      # Hands the spans to the traces/span_metrics pipeline; Tempo still gets all of them.
+      forward/span_metrics: {}
       span_metrics:
         aggregation_temporality: AGGREGATION_TEMPORALITY_CUMULATIVE
         dimensions:
@@ -418,12 +426,19 @@ spec:
             - batch
           exporters:
             - otlp_grpc/trace
-            - span_metrics
+            - forward/span_metrics
             {{- if .Values.collector.ipAggKafka.enabled }}
             - forward/ip_agg
             {{- end }}
           receivers:
             - otlp
+        traces/span_metrics:
+          receivers:
+            - forward/span_metrics
+          processors:
+            - filter/internal_spans
+          exporters:
+            - span_metrics
         {{- if .Values.collector.ipAggKafka.enabled }}
         # Copy for ip-agg-streams: SERVER spans with only their client IP attribute.
         traces/ip_agg:
