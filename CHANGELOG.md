@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.4.0...v1.5.0) (2026-12-28)
+
+
+### Features
+
+* **collector:** use the current HTTP attribute names, keep start-up arguments out of traces and fix app names in logs ([#38](https://github.com/GlueOps/otel-resources-helm/issues/38)) ([9ee2df5](https://github.com/GlueOps/otel-resources-helm/commit/9ee2df52e6576955ac0ca01531a42d402d32eeb1))
+
 ## [1.4.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.3.1...v1.4.0) (2026-12-28)
 
 
