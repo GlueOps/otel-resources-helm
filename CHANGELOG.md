@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.5.0...v1.5.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **collector:** reconnect to Tempo when the connection is dead ([#40](https://github.com/GlueOps/otel-resources-helm/issues/40)) ([35ecfd9](https://github.com/GlueOps/otel-resources-helm/commit/35ecfd9be6feb3280c49c508e885e98db1189897))
+
 ## [1.5.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.4.0...v1.5.0) (2026-12-28)
 
 
