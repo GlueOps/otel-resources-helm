@@ -29,11 +29,11 @@ collector:
   spanmetrics:
     # -- max unique span-metric dimension combinations tracked per service, in each collector pod; extra combinations go
     # to an otel.metric.overflow="true" series. 0 disables the limit.
-    aggregationCardinalityLimit: 5000
+    aggregationCardinalityLimit: 2000
     # -- a dimension combination with no spans for this long is dropped, which frees its slot under
     # aggregationCardinalityLimit and stops it being re-exported. Active combinations never expire. 0 keeps them until
-    # the pod restarts.
-    seriesExpiration: 5m
+    # the pod restarts. Too short, and the limit no longer holds back an app with IDs in its span names.
+    seriesExpiration: 1h
   # Copy of the SERVER spans, stripped to their client IP, to a Kafka topic for ip-agg-streams, which counts requests
   # per client IP over a rolling 24h window and writes only the top IPs to Prometheus. On by default. The default broker is
   # Tempo's single broker, which already carries all spans; a Kafka outage then delays both Tempo and this copy.

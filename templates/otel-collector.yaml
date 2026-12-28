@@ -212,6 +212,16 @@ spec:
             statements:
               - set(attributes["http.method"], attributes["http.request.method"]) where attributes["http.method"] == nil and attributes["http.request.method"] != nil
               - set(attributes["http.status_code"], attributes["http.response.status_code"]) where attributes["http.status_code"] == nil and attributes["http.response.status_code"] != nil
+              # Some frameworks (Next.js, Flask, Apache) put the raw URL in the name, which is a metric label. HTTP spans
+              # become "<method> <route>", or only the method without a route; the original name stays on the span.
+              - set_semconv_span_name("1.37.0", "original_name") where attributes["http.method"] != nil
+      # Start-up arguments can hold secrets, and target_info would store them.
+      resource/no_arguments:
+        attributes:
+          - key: process.command_args
+            action: delete
+          - key: process.command_line
+            action: delete
       # Guards against cardinality bugs in tenant apps (OTLP metrics only). Data points carrying an ID- or URL-like
       # attribute are dropped instead of having the attribute deleted: deleting it would collapse distinct series into
       # duplicates with wrong values. The other data points of the same app and metric still go through.
@@ -303,7 +313,8 @@ spec:
           - default: GET
             name: http.method
           - name: http.status_code
-          - name: http.target
+          # The route, never http.target or the URL: every distinct URL is a new series, and query strings can hold tokens.
+          - name: http.route
           # Client IPs (net.peer.ip, http.client_ip, client.address) are not dimensions: every distinct IP is a new series
           # (about 20 with the histogram buckets), so they filled Prometheus in the IP load test. They stay on the spans
           # and logs, where Tempo and Loki search them.
@@ -358,6 +369,7 @@ spec:
         metrics/otlp:
           processors:
             - memory_limiter
+            - resource/no_arguments
             - transform/cardinality
             - filter/cardinality
             {{- if eq .Values.collector.cardinalityGuardian.mode "drop" }}
@@ -389,6 +401,7 @@ spec:
         metrics:
           processors:
             - memory_limiter
+            - resource/no_arguments
             - batch
           exporters:
             {{- range $i, $_ := .Values.collector.remoteWriteEndpoints }}
