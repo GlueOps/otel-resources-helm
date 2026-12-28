@@ -315,10 +315,10 @@ spec:
               - set(version, "")
           - context: span
             statements:
-              # The Python, .NET and nginx agents record the proxy as the client. The visitor is the first address in
+              # The Python and nginx agents record the proxy as the client, .NET none. The visitor is the first address in
               # X-Forwarded-For, which the Instrumentation below makes them record: Python as a list, the others as text.
               {{- range list "x_forwarded_for" "x-forwarded-for" "X-Forwarded-For" }}
-              - set(attributes["client.address"], attributes["http.request.header.{{ . }}"][0]) where IsList(attributes["http.request.header.{{ . }}"])
+              - set(attributes["client.address"], attributes["http.request.header.{{ . }}"][0]) where IsList(attributes["http.request.header.{{ . }}"]) and Len(attributes["http.request.header.{{ . }}"]) > 0
               - set(attributes["client.address"], attributes["http.request.header.{{ . }}"]) where IsString(attributes["http.request.header.{{ . }}"])
               {{- end }}
               - replace_pattern(attributes["client.address"], "^\\s*([^,\\s]*).*$", "$$1") where attributes["client.address"] != nil
