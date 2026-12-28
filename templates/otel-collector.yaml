@@ -77,7 +77,7 @@ spec:
             to: resource["k8s.container.name"]
             type: copy
           - parse_from: attributes["pod_name"]
-            regex: '^(?P<service_prefix>.+?)(-[0-9a-f]{9,}(-[a-z0-9]{4,})?|-[0-9]+|-[a-z0-9]{4,6})?$'
+            regex: '^(?P<service_prefix>.+?)((-[4-9bcdf]{6,10}|-[0-9]{8}(-[0-9]+)?)?-[bcdfghjklmnpqrstvwxz2456789]{5}|-[0-9]+)?$'
             type: regex_parser
           - from: attributes["service_prefix"]
             to: resource["service.name"]
@@ -215,19 +215,21 @@ spec:
           - context: log
             statements:
               - delete_matching_keys(attributes, "^(namespace|pod_name|container_name|service_prefix|log\\.file\\.path|logtag)$")
-      # Newer agents (Java 2.x, for example) send the renamed HTTP attributes. span_metrics and the dashboards use the old
-      # names, so fill those in when only the new ones are there.
+      # Older agents send the old names of the HTTP attributes. span_metrics and the dashboards use the new ones, so fill
+      # those in when only the old ones are there.
       transform/http_names:
         error_mode: ignore
         trace_statements:
           - context: span
             statements:
-              - set(attributes["http.method"], attributes["http.request.method"]) where attributes["http.method"] == nil and attributes["http.request.method"] != nil
-              - set(attributes["http.status_code"], attributes["http.response.status_code"]) where attributes["http.status_code"] == nil and attributes["http.response.status_code"] != nil
+              # Start-up arguments can hold secrets; see resource/no_arguments. Python command line apps put them on spans too.
+              - delete_matching_keys(attributes, "^process\\.command_(args|line)$")
+              - set(attributes["http.request.method"], attributes["http.method"]) where attributes["http.request.method"] == nil and attributes["http.method"] != nil
+              - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.response.status_code"] == nil and attributes["http.status_code"] != nil
               # Some frameworks (Next.js, Flask, Apache) put the raw URL in the name, which is a metric label. HTTP spans
               # become "<method> <route>", or only the method without a route; the original name stays on the span.
               # Database and RPC calls over HTTP (Elasticsearch, S3) keep their names.
-              - set_semconv_span_name("1.37.0", "original_name") where attributes["http.method"] != nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["rpc.system"] == nil and attributes["rpc.system.name"] == nil
+              - set_semconv_span_name("1.37.0", "original_name") where attributes["http.request.method"] != nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["rpc.system"] == nil and attributes["rpc.system.name"] == nil
               # Tempo's service graph shows a called service that sends no spans (outside, or down) only by peer.service. Not
               # for databases, which it names itself, nor for IP addresses, which change.
               - set(attributes["peer.service"], attributes["net.peer.name"]) where kind == SPAN_KIND_CLIENT and attributes["peer.service"] == nil and attributes["db.system"] == nil and attributes["db.system.name"] == nil and attributes["net.peer.name"] != nil and not IsMatch(attributes["net.peer.name"], "^[0-9.]+$|:")
@@ -238,7 +240,7 @@ spec:
         traces:
           span:
             - kind == SPAN_KIND_INTERNAL
-      # Start-up arguments can hold secrets, and target_info would store them.
+      # Start-up arguments can hold secrets, and every trace and target_info would show them.
       resource/no_arguments:
         attributes:
           - key: process.command_args
@@ -353,9 +355,8 @@ spec:
       span_metrics:
         aggregation_temporality: AGGREGATION_TEMPORALITY_CUMULATIVE
         dimensions:
-          - default: GET
-            name: http.method
-          - name: http.status_code
+          - name: http.request.method
+          - name: http.response.status_code
           # The route, never http.target or the URL: every distinct URL is a new series, and query strings can hold tokens.
           - name: http.route
           # Client IPs (net.peer.ip, http.client_ip, client.address) are not dimensions: every distinct IP is a new series
@@ -402,6 +403,7 @@ spec:
         logs/otlp:
           processors:
             - memory_limiter
+            - resource/no_arguments
             - batch/logs
           exporters:
             - otlp_http/loki_otlp
@@ -457,6 +459,7 @@ spec:
         traces:
           processors:
             - memory_limiter
+            - resource/no_arguments
             - transform/http_names
             - batch
           exporters:
