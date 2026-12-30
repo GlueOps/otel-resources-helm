@@ -1,0 +1,22 @@
+# Lets the collector find the owner of the pods whose logs it reads (k8s_attributes in otel-collector.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: glueops-core-otel-collector
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: glueops-core-otel-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: glueops-core-otel-collector
+subjects:
+  - kind: ServiceAccount
+    name: otel-collector # created by the operator
+    namespace: glueops-core-monitoring

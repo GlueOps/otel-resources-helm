@@ -16,6 +16,28 @@ after 5 days, so use it only to test.
 
 ## For app teams
 
+### The app name in the logs
+
+In Loki, `service_name` is the name of the Deployment, StatefulSet, DaemonSet, CronJob, KEDA ScaledJob or Argo Rollout that
+the pod belongs to, or else of the Job. All containers of a pod share it. It is not the Argo CD app or the Helm release, and
+labels or `OTEL_SERVICE_NAME` don't change it. Two namespaces can have the same name, so always search with both:
+
+```logql
+{k8s_namespace_name="shop", service_name="checkout"}
+```
+
+The collector asks Kubernetes for the owner. Where that gives nothing, it guesses the name from the pod name:
+
+- Pods made by other tools. If the tool gives its pods random names, each run or pod gets its own name in the logs: Tekton,
+  Argo Workflows, Airflow, Spark, GitLab runner, vcluster. Search these by namespace and `k8s_pod_name`.
+- Lines read just after a collector starts, and new pods while the Kubernetes API is down. The guess is wrong for long names,
+  as Kubernetes shortens their pod names, and for KEDA ScaledJobs, CronJob runs started from Argo CD and Jobs whose name
+  ends in a date.
+
+Also different: a CronJob run started with `kubectl` has the name of its Job, a Knative service gets a new name with each
+release, an Argo CD hook with `generateName` gets one with each sync, and logs that apps send over OTLP carry the name the app
+gives itself.
+
 ### URL parameters in traces
 
 URL parameters can contain passwords, tokens and personal data, so traces don't show them:
