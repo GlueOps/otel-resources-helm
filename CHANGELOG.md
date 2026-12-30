@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.6.0...v1.7.0) (2026-12-30)
+
+
+### Features
+
+* **collector:** take the app name of logs from Kubernetes ([#45](https://github.com/GlueOps/otel-resources-helm/issues/45)) ([72d51fd](https://github.com/GlueOps/otel-resources-helm/commit/72d51fd306a4093e43ec07212b0f29d14d2164c4))
+
 ## [1.6.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.5.1...v1.6.0) (2026-12-28)
 
 
