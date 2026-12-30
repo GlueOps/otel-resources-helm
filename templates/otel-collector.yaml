@@ -23,6 +23,10 @@ spec:
     # limit; a GOMEMLIMIT in spec.env takes precedence over the operator's.
     - name: GOMEMLIMIT
       value: {{ div (mul .Values.collector.memoryLimitMiB 80) 100 }}MiB
+    - name: K8S_NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
   # Root, to read the node's logs and write log-positions, which kubelet creates for root.
   securityContext:
     runAsUser: 0
@@ -76,6 +80,7 @@ spec:
           - from: attributes["container_name"]
             to: resource["k8s.container.name"]
             type: copy
+          # A guess, for pods whose owner k8s_attributes doesn't find; see transform/service_name.
           - parse_from: attributes["pod_name"]
             regex: '^(?P<service_prefix>.+?)((-[4-9bcdf]{6,10}|-[0-9]{8}(-[0-9]+)?)?-[bcdfghjklmnpqrstvwxz2456789]{5}|-[0-9]+)?$'
             type: regex_parser
@@ -209,6 +214,54 @@ spec:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 25
+      # Finds the owner of the pod a log line came from.
+      k8s_attributes:
+        # Waiting would stop the whole collector while the Kubernetes API is down.
+        wait_for_metadata: false
+        filter:
+          node_from_env_var: K8S_NODE_NAME
+        pod_association:
+          - sources:
+              - from: resource_attribute
+                name: k8s.namespace.name
+              - from: resource_attribute
+                name: k8s.pod.name
+        extract:
+          # Not its service.name: that prefers the Helm labels, which merge all workloads of a release into one name.
+          metadata:
+            - k8s.deployment.name
+            - k8s.replicaset.name
+            - k8s.statefulset.name
+            - k8s.daemonset.name
+            - k8s.cronjob.name
+            - k8s.job.name
+          labels:
+            # KEDA creates the Jobs of a ScaledJob with a random ending.
+            - tag_name: k8s.scaledjob.name
+              key: scaledjob.keda.sh/name
+              from: pod
+      # The app name of a log line is the name of the workload that owns the pod; see the README. Kubernetes shortens long
+      # pod names, so the name guessed from the pod name is only right for short ones. A later line wins.
+      transform/service_name:
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              # Control plane pods of kubeadm are named <name>-<node>.
+              - set(attributes["service.name"], attributes["k8s.pod.name"]) where IsMatch(attributes["k8s.pod.name"], ".-${env:K8S_NODE_NAME}$")
+              - replace_pattern(attributes["service.name"], "-${env:K8S_NODE_NAME}$", "")
+              # ReplicaSets without a Deployment: Argo Rollouts, which adds a hash.
+              - set(attributes["service.name"], attributes["k8s.replicaset.name"]) where attributes["k8s.replicaset.name"] != nil
+              - replace_pattern(attributes["service.name"], "-[4-9bcdf]{6,10}$", "") where attributes["k8s.replicaset.name"] != nil
+              # k8s_attributes doesn't report the CronJob for runs that start over a day late or were started from Argo CD, so
+              # cut the time off: minutes since 1970 (8 digits) or a date and time (10 digits).
+              - set(attributes["service.name"], attributes["k8s.job.name"]) where attributes["k8s.job.name"] != nil
+              - replace_pattern(attributes["service.name"], "-(2[6-9]|3[0-9])[0-9]{6}([0-9]{2})?$", "") where attributes["k8s.job.name"] != nil
+              {{- range list "scaledjob" "cronjob" "daemonset" "statefulset" "deployment" }}
+              - set(attributes["service.name"], attributes["k8s.{{ . }}.name"]) where attributes["k8s.{{ . }}.name"] != nil
+              {{- end }}
+              # Loki would turn these into labels.
+              - delete_matching_keys(attributes, "^k8s\\.(deployment|replicaset|statefulset|daemonset|cronjob|job|scaledjob)\\.name$")
       # Loki would store these on every line: copies of its own labels, and how the file was read. Only here at the end,
       # because joining split lines needs the path and logtag.
       transform/log_details:
@@ -434,6 +487,8 @@ spec:
         logs:
           processors:
             - memory_limiter
+            - k8s_attributes
+            - transform/service_name
             - transform/log_details
             - batch/logs
           exporters:
