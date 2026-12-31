@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.7.0...v1.7.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* keep the logs of traced Python apps and trace .NET apps ([#47](https://github.com/GlueOps/otel-resources-helm/issues/47)) ([51d2ca2](https://github.com/GlueOps/otel-resources-helm/commit/51d2ca2ff575ad0d27dc6921add7b1f8082d2e69))
+
 ## [1.7.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.6.0...v1.7.0) (2026-12-30)
 
 
