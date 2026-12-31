@@ -1,0 +1,185 @@
+# One small app per tracing agent. Each sends itself a request every second; every tenth one fails on purpose.
+# How to use it: "Release check" in AGENTS.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: release-check
+data:
+  # Must not set up logging: that is how a broken Python agent setting was missed.
+  server.py: |
+    from flask import Flask
+    app = Flask(__name__)
+    @app.get('/')
+    def ok(): return 'ok'
+    @app.get('/error')
+    def error(): raise RuntimeError('failing on purpose')
+    app.run(host='0.0.0.0', port=8080)
+  server.js: |
+    require('http').createServer((req, res) => {
+      if (req.url !== '/error') return res.end('ok');
+      console.error(new Error('failing on purpose'));
+      res.writeHead(500).end();
+    }).listen(8080);
+  Server.java: |
+    import com.sun.net.httpserver.HttpServer;
+    import java.net.InetSocketAddress;
+    class Server {
+      public static void main(String[] args) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress(8080), 0);
+        server.createContext("/", exchange -> {
+          var failed = exchange.getRequestURI().getPath().equals("/error");
+          if (failed) new RuntimeException("failing on purpose").printStackTrace();
+          exchange.sendResponseHeaders(failed ? 500 : 200, -1);
+          exchange.close();
+        });
+        server.start();
+      }
+    }
+  Program.cs: |
+    var app = WebApplication.Create(args);
+    app.MapGet("/", () => "ok");
+    app.MapGet("/error", string () => throw new Exception("failing on purpose"));
+    app.Run();
+  app.csproj: |
+    <Project Sdk="Microsoft.NET.Sdk.Web">
+      <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+      </PropertyGroup>
+    </Project>
+  load.sh: |
+    i=0
+    while sleep 1; do
+      i=$((i + 1)); path=/
+      [ $((i % 10)) = 0 ] && path=/error
+      curl -s -o /dev/null -m 5 "http://localhost:8080$path"
+    done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-check-python
+spec:
+  selector:
+    matchLabels: { app: release-check-python }
+  template:
+    metadata:
+      labels: { app: release-check-python }
+      annotations:
+        instrumentation.opentelemetry.io/inject-python: glueops-core-monitoring/default-unpinned
+        instrumentation.opentelemetry.io/container-names: app
+    spec:
+      containers:
+        - name: app
+          image: docker.io/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+          command: ["sh", "-c", "pip install -q --target /tmp/p flask==3.1.3 && PYTHONPATH=/tmp/p:$PYTHONPATH exec python /code/server.py"]
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+        - name: load
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: ["sh", "/code/load.sh"]
+          resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+      volumes:
+        - { name: code, configMap: { name: release-check } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-check-node
+spec:
+  selector:
+    matchLabels: { app: release-check-node }
+  template:
+    metadata:
+      labels: { app: release-check-node }
+      annotations:
+        instrumentation.opentelemetry.io/inject-nodejs: glueops-core-monitoring/default-unpinned
+        instrumentation.opentelemetry.io/container-names: app
+    spec:
+      containers:
+        - name: app
+          image: docker.io/node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+          command: ["node", "/code/server.js"]
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+        - name: load
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: ["sh", "/code/load.sh"]
+          resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+      volumes:
+        - { name: code, configMap: { name: release-check } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-check-java
+spec:
+  selector:
+    matchLabels: { app: release-check-java }
+  template:
+    metadata:
+      labels: { app: release-check-java }
+      annotations:
+        instrumentation.opentelemetry.io/inject-java: glueops-core-monitoring/default-unpinned
+        instrumentation.opentelemetry.io/container-names: app
+    spec:
+      containers:
+        - name: app
+          image: docker.io/eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d
+          command: ["java", "/code/Server.java"]
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+        - name: load
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: ["sh", "/code/load.sh"]
+          resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+      volumes:
+        - { name: code, configMap: { name: release-check } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-check-dotnet
+spec:
+  selector:
+    matchLabels: { app: release-check-dotnet }
+  template:
+    metadata:
+      labels: { app: release-check-dotnet }
+      annotations:
+        instrumentation.opentelemetry.io/inject-dotnet: glueops-core-monitoring/default-unpinned
+        instrumentation.opentelemetry.io/container-names: app
+    spec:
+      initContainers:
+        - name: build
+          image: mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60
+          command: ["sh", "-ec", "cp /code/app.csproj /code/Program.cs /tmp && cd /tmp && dotnet publish -o /app"]
+          resources: { limits: { cpu: "2", memory: 1Gi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+            - { name: app, mountPath: /app }
+      containers:
+        - name: app
+          image: mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
+          command: ["dotnet", "/app/app.dll"]
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+        - name: load
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: ["sh", "/code/load.sh"]
+          resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
+          volumeMounts:
+            - { name: code, mountPath: /code }
+      volumes:
+        - { name: code, configMap: { name: release-check } }
+        - { name: app, emptyDir: { sizeLimit: 100Mi } }

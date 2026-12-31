@@ -75,6 +75,15 @@ don't use these numbers to detect abuse. Their traces are still in Tempo.
 Known issue: Next.js reports each request twice, once without a user agent, so its health checks still count. The table "Who
 calls this app" and the apps' own `http_server_*` metrics also include health checks.
 
+### Tracing .NET apps
+
+Our agent works with .NET 10 and 11. Apps on .NET 8 or 9 run normally but send no traces.
+
+- Alpine images also need the pod annotation `instrumentation.opentelemetry.io/otel-dotnet-auto-runtime: linux-musl-x64`.
+  Without it, the app runs normally but sends no traces.
+- The agent needs 40-60 MiB more memory per pod and makes the start slower: in our test 3 seconds instead of 0.4 with a CPU
+  limit of 500m, and 9 seconds instead of 1 with 250m. If the app has a liveness probe, allow for that or add a startup probe.
+
 ### Apps with their own OpenTelemetry SDK, such as Go
 
 **Known issue:** if such an app doesn't say which pod it is, all its pods write to the same metric series and the numbers are

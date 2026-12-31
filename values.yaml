@@ -108,8 +108,8 @@ instrumentation:
     nodejs: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.76.0
     # -- Python agent image, tag only
     python: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1
-    # -- .NET agent image, tag only
-    dotnet: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.15.0
+    # -- .NET agent image, tag only. Supports .NET 10 and 11, not 8 and 9
+    dotnet: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.20.0
     # -- Apache module image, tag only
     apacheHttpd: ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-apache-httpd:1.0.4
     # -- nginx module image, tag only (the Apache and nginx modules ship in the same image)
