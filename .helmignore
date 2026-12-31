@@ -6,3 +6,4 @@ release-please-config.json
 .release-please-manifest.json
 AGENTS.md
 CLAUDE.md
+hack/

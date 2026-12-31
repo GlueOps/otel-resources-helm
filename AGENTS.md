@@ -5,6 +5,7 @@ resources for auto-instrumentation. GlueOps/k8s-monitoring-helm deploys it and p
 
 - `templates/otel-collector.yaml`: collector config and `Instrumentation`
 - `templates/otel-collector-rbac.yaml`: what the collector may read from the Kubernetes API
+- `hack/release-check/`: test apps for the release check below
 - `README.md` is generated: edit `README.md.gotmpl` and the comments in `values.yaml`
 
 ## Test
@@ -14,6 +15,19 @@ resources for auto-instrumentation. GlueOps/k8s-monitoring-helm deploys it and p
   same test on every upgrade of this chart or the collector.
 - After a Kubernetes minor upgrade, compare `service_name` of one Deployment with a name of over 47 characters and of one
   CronJob with their real names. The test uses fake pods, so it can't see a change in how Kubernetes builds names.
+
+## Release check
+
+Before you bump an agent image here, or the operator in k8s-monitoring-helm, read the breaking changes in its release notes.
+Then test the pair of versions you will ship, as a broken agent only shows as missing data:
+
+1. On a test cluster with the new versions: `kubectl -n <namespace> apply -f hack/release-check/apps.yaml`. For settings that
+   aren't released yet, copy `default-unpinned` to that namespace, change the copy, and use its name in the `inject-*`
+   annotations. Argo CD undoes changes to the shared one.
+2. Wait 10 minutes and run both queries in Grafana. Each must list `python`, `node`, `java` and `dotnet`:
+   - Requests: `sum by (job) (rate(span_metrics_calls_total{job=~".*/release-check-.*", span_kind="SPAN_KIND_SERVER"}[5m])) * 60`
+   - Error lines: `sum by (service_name) (count_over_time({service_name=~"release-check-.*"} |= "failing on purpose" [10m]))`
+3. Put both results in the PR, and delete the apps.
 
 ## Decisions
 

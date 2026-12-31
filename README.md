@@ -74,6 +74,15 @@ don't use these numbers to detect abuse. Their traces are still in Tempo.
 Known issue: Next.js reports each request twice, once without a user agent, so its health checks still count. The table "Who
 calls this app" and the apps' own `http_server_*` metrics also include health checks.
 
+### Tracing .NET apps
+
+Our agent works with .NET 10 and 11. Apps on .NET 8 or 9 run normally but send no traces.
+
+- Alpine images also need the pod annotation `instrumentation.opentelemetry.io/otel-dotnet-auto-runtime: linux-musl-x64`.
+  Without it, the app runs normally but sends no traces.
+- The agent needs 40-60 MiB more memory per pod and makes the start slower: in our test 3 seconds instead of 0.4 with a CPU
+  limit of 500m, and 9 seconds instead of 1 with 250m. If the app has a liveness probe, allow for that or add a startup probe.
+
 ### Apps with their own OpenTelemetry SDK, such as Go
 
 **Known issue:** if such an app doesn't say which pod it is, all its pods write to the same metric series and the numbers are
@@ -137,7 +146,7 @@ Without the annotation, set the pod name yourself:
 | collector.traceExport.queueMiB | int | `32` | in-memory queue cap in MiB of serialized spans (in-memory size is a few times larger); keep it well under memoryLimitMiB |
 | collector.traceExport.retryMaxElapsedTime | string | `"10m"` | how long a failed trace batch is retried before it is dropped |
 | instrumentation.images.apacheHttpd | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-apache-httpd:1.0.4"` | Apache module image, tag only |
-| instrumentation.images.dotnet | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.15.0"` | .NET agent image, tag only |
+| instrumentation.images.dotnet | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.20.0"` | .NET agent image, tag only. Supports .NET 10 and 11, not 8 and 9 |
 | instrumentation.images.java | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.28.1"` | Java agent image, tag only |
 | instrumentation.images.nginx | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-apache-httpd:1.0.4"` | nginx module image, tag only (the Apache and nginx modules ship in the same image) |
 | instrumentation.images.nodejs | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.76.0"` | Node.js agent image, tag only |
