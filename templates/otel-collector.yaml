@@ -14,11 +14,11 @@ spec:
   # percentage of the whole node). No CPU limit by default, so the agent isn't throttled into dropping data.
   resources:
     requests:
-      cpu: {{ .Values.collector.resources.requests.cpu }}
+      cpu: {{ .Values.collector.resources.requests.cpu | quote }}
       memory: {{ .Values.collector.resources.requests.memory }}
     limits:
       {{- with .Values.collector.resources.limits.cpu }}
-      cpu: {{ . }}
+      cpu: {{ . | quote }}
       {{- end }}
       memory: {{ .Values.collector.memoryLimitMiB }}Mi
   env:
