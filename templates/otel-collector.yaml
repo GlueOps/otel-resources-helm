@@ -9,14 +9,17 @@ spec:
   # Run on every node, whatever its taints, or that node's logs are lost.
   tolerations:
     - operator: Exists
-  # Requests take the agent out of BestEffort QoS (first to be evicted / OOM-killed under node pressure). Only memory is
+  # Requests take the agent out of BestEffort QoS (first to be evicted / OOM-killed under node pressure). Memory is always
   # limited: memory_limiter's limit_percentage is computed from the container memory limit (without one it would be a
-  # percentage of the whole node), and no CPU limit so the agent isn't throttled into dropping data.
+  # percentage of the whole node). No CPU limit by default, so the agent isn't throttled into dropping data.
   resources:
     requests:
       cpu: {{ .Values.collector.resources.requests.cpu }}
       memory: {{ .Values.collector.resources.requests.memory }}
     limits:
+      {{- with .Values.collector.resources.limits.cpu }}
+      cpu: {{ . }}
+      {{- end }}
       memory: {{ .Values.collector.memoryLimitMiB }}Mi
   env:
     # 80% of the memory limit, as recommended upstream. The operator would otherwise set GOMEMLIMIT to 100% of the

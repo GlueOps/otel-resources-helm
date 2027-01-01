@@ -139,6 +139,7 @@ Without the annotation, set the pod name yourself:
 | collector.memoryLimitMiB | int | `512` | container memory limit of each collector pod (DaemonSet). memory_limiter and GOMEMLIMIT are derived from it. |
 | collector.metricExport.queueBatches | int | `100` | batches kept per Prometheus replica while it is unreachable; newer ones are dropped for that replica only |
 | collector.remoteWriteEndpoints | list | `["http://prometheus-glueops-core-kps-prometheus-0.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write","http://prometheus-glueops-core-kps-prometheus-1.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write"]` | Prometheus remote-write endpoints; every metric is written to each one. One per kube-prometheus-stack replica (pod DNS through the operator's headless prometheus-operated Service), so both replicas hold the full data. |
+| collector.resources.limits.cpu | string | `""` | None by default: a throttled collector drops data. The memory limit is memoryLimitMiB. |
 | collector.resources.requests.cpu | string | `"50m"` |  |
 | collector.resources.requests.memory | string | `"256Mi"` |  |
 | collector.spanmetrics.aggregationCardinalityLimit | int | `2000` | max unique span-metric dimension combinations tracked per service, in each collector pod; extra combinations go to an otel.metric.overflow="true" series. 0 disables the limit. |
