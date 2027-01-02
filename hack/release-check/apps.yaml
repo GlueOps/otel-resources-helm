@@ -161,7 +161,7 @@ spec:
     spec:
       initContainers:
         - name: build
-          image: mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60
+          image: mcr.microsoft.com/dotnet/sdk:11.0@sha256:7de6e0973ac8baa9af23acc32c63d6de85604c5ca4371b5af729264520033bd8
           command: ["sh", "-ec", "cp /code/app.csproj /code/Program.cs /tmp && cd /tmp && dotnet publish -o /app"]
           resources: { requests: { cpu: 100m, memory: 512Mi }, limits: { cpu: "2", memory: 1Gi } }
           volumeMounts:
@@ -169,7 +169,7 @@ spec:
             - { name: app, mountPath: /app }
       containers:
         - name: app
-          image: mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
+          image: mcr.microsoft.com/dotnet/aspnet:11.0@sha256:738441050f40a233b98e3e19a14faac545a34d7346794d6b8e6aa24b64ccdd9e
           command: ["dotnet", "/app/app.dll"]
           resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
           volumeMounts:
