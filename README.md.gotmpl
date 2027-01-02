@@ -68,7 +68,7 @@ Not covered: secrets in the path of a URL, in log lines and in Traefik's access 
 
 ### What the request metrics count
 
-Request rates, error rates and response times (`span_metrics_*`) leave out requests from Prometheus and health checks from
+Request rates, error rates and response times (`span_metrics_*`) leave out metric scrapes and health checks from
 Kubernetes, AWS load balancers and Google load balancers. They are recognized by their user agent, which anyone can fake, so
 don't use these numbers to detect abuse. Their traces are still in Tempo.
 
