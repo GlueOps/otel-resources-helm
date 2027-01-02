@@ -101,7 +101,7 @@ spec:
     spec:
       containers:
         - name: app
-          image: docker.io/node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+          image: docker.io/node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
           command: ["node", "/code/server.js"]
           resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
           volumeMounts:
