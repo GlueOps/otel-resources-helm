@@ -131,7 +131,7 @@ spec:
     spec:
       containers:
         - name: app
-          image: docker.io/eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d
+          image: docker.io/eclipse-temurin:23-jdk@sha256:83177670e43c17769a5402a60601545318e45e63adf634fb5022340e516cded4
           command: ["java", "/code/Server.java"]
           resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
           volumeMounts:
