@@ -67,7 +67,7 @@ Not covered: secrets in the path of a URL, in log lines and in Traefik's access 
 
 ### What the request metrics count
 
-Request rates, error rates and response times (`span_metrics_*`) leave out requests from Prometheus and health checks from
+Request rates, error rates and response times (`span_metrics_*`) leave out metric scrapes and health checks from
 Kubernetes, AWS load balancers and Google load balancers. They are recognized by their user agent, which anyone can fake, so
 don't use these numbers to detect abuse. Their traces are still in Tempo.
 
@@ -124,7 +124,7 @@ Without the annotation, set the pod name yourself:
 | collector.cardinalityGuardian.epochSeconds | int | `300` | epoch length in seconds (minimum 10) |
 | collector.cardinalityGuardian.maxNewValuesPerEpoch | int | `100` | more new distinct values than this for one metric attribute than in the previous epoch flags the attribute |
 | collector.cardinalityGuardian.maxTrackers | int | `10000` | max (metric, attribute) pairs tracked per collector pod; new pairs past it are not checked |
-| collector.cardinalityGuardian.mode | string | `"report"` | off | report (a copy of the metrics goes through the processor, Prometheus gets them unchanged; offenders show in the otelcol_processor_cardinality_* self-metrics) | drop (flagged data points are dropped) |
+| collector.cardinalityGuardian.mode | string | `"report"` | off | report (a copy of the metrics goes through the processor, Thanos Receive gets them unchanged; offenders show in the otelcol_processor_cardinality_* self-metrics) | drop (flagged data points are dropped) |
 | collector.cardinalityGuardian.neverDropLabels | list | `["http.status_code","http.response.status_code","http.method","http.request.method","http.route","region"]` | attribute keys that are never flagged |
 | collector.ipAggKafka.brokers | list | `["glueops-core-tempo-kafka.glueops-core-monitoring.svc.cluster.local:9092"]` | Kafka brokers |
 | collector.ipAggKafka.enabled | bool | `true` | also export spans to Kafka for ip-agg-streams |
@@ -137,11 +137,13 @@ Without the annotation, set the pod name yourself:
 | collector.logExport.queueMiB | int | `16` | in-memory queue cap in MiB of serialized logs; past it, reading the log files pauses |
 | collector.logExport.retryMaxElapsedTime | string | `"1h"` | how long a failed log batch is retried before it is dropped; the batches behind it wait |
 | collector.memoryLimitMiB | int | `512` | container memory limit of each collector pod (DaemonSet). memory_limiter and GOMEMLIMIT are derived from it. |
-| collector.metricExport.queueBatches | int | `100` | batches kept per Prometheus replica while it is unreachable; newer ones are dropped for that replica only |
-| collector.remoteWriteEndpoints | list | `["http://prometheus-glueops-core-kps-prometheus-0.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write","http://prometheus-glueops-core-kps-prometheus-1.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write"]` | Prometheus remote-write endpoints; every metric is written to each one. One per kube-prometheus-stack replica (pod DNS through the operator's headless prometheus-operated Service), so both replicas hold the full data. |
+| collector.metricExport.queueBatches | int | `100` | batches kept while Thanos Receive is unreachable; newer ones are dropped |
+| collector.remoteWriteEndpoint | string | `"http://glueops-core-thanos-receive-router.glueops-core-monitoring.svc:10908/api/v1/receive"` | Thanos Receive's remote-write address. It keeps the copies itself. |
 | collector.resources.limits.cpu | string | `""` | None by default: a throttled collector drops data. The memory limit is memoryLimitMiB. |
 | collector.resources.requests.cpu | string | `"50m"` |  |
 | collector.resources.requests.memory | string | `"256Mi"` |  |
+| collector.scrape.queueBatches | int | `300` | batches kept while Thanos Receive is unreachable; newer ones are dropped |
+| collector.scrape.sampleLimit | int | `50000` | a target with more metrics than this is not collected at all, unless its monitor sets its own sampleLimit |
 | collector.spanmetrics.aggregationCardinalityLimit | int | `2000` | max unique span-metric dimension combinations tracked per service, in each collector pod; extra combinations go to an otel.metric.overflow="true" series. 0 disables the limit. |
 | collector.spanmetrics.seriesExpiration | string | `"1h"` | a dimension combination with no spans for this long is dropped, which frees its slot under aggregationCardinalityLimit and stops it being re-exported. Active combinations never expire. 0 keeps them until the pod restarts. Too short, and the limit no longer holds back an app with IDs in its span names. |
 | collector.traceExport.queueMiB | int | `32` | in-memory queue cap in MiB of serialized spans (in-memory size is a few times larger); keep it well under memoryLimitMiB |
@@ -152,3 +154,6 @@ Without the annotation, set the pod name yourself:
 | instrumentation.images.nginx | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-apache-httpd:1.0.4"` | nginx module image, tag only (the Apache and nginx modules ship in the same image) |
 | instrumentation.images.nodejs | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.76.0"` | Node.js agent image, tag only |
 | instrumentation.images.python | string | `"ghcr.repo.gpkg.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1"` | Python agent image, tag only |
+| targetAllocator.nodeSelector | object | `{}` | nodes it may run on. The 2 pods need different nodes. |
+| targetAllocator.resources | object | `{}` | CPU and memory of each of its 2 pods |
+| targetAllocator.tolerations | list | `[]` |  |

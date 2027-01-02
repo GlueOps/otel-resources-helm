@@ -6,6 +6,51 @@ metadata:
   namespace: glueops-core-monitoring
 spec:
   mode: daemonset
+  # Hands each collector the ServiceMonitor and PodMonitor targets of its own node. Targets that are on no node, such as the
+  # API server, go to one of the collectors: that needs the operator's feature gate operator.targetallocator.fallbackstrategy.
+  targetAllocator:
+    enabled: true
+    # A collector that starts while none is running waits for it, and takes no traces or logs until then.
+    replicas: 2
+    allocationStrategy: per-node
+    serviceAccount: otel-targetallocator
+    {{- with .Values.targetAllocator.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.targetAllocator.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: opentelemetry-targetallocator
+    {{- with .Values.targetAllocator.resources }}
+    resources:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    # Without it, the collectors get no passwords or tokens, and monitors with a login stop working.
+    mtls:
+      enabled: true
+    prometheusCR:
+      enabled: true
+      scrapeInterval: 30s
+      # With OpenMetrics, the collector drops the _info ending of info metrics.
+      scrapeProtocols: [PrometheusText0.0.4]
+      serviceMonitorSelector: {}
+      serviceMonitorNamespaceSelector: {}
+      podMonitorSelector: {}
+      podMonitorNamespaceSelector: {}
+      probeSelector: {}
+      probeNamespaceSelector: {}
+      # A monitor may not name files of the collector pod: it could have the collector send its own token to an app.
+      denyFSAccessThroughSMs: true
+      # All namespaces. By default, a changed password is only noticed in the allocator's own namespace.
+      secretNamespaces: [""]
   # Run on every node, whatever its taints, or that node's logs are lost.
   tolerations:
     - operator: Exists
@@ -108,7 +153,15 @@ spec:
                 - http://*
                 - https://*
             endpoint: 0.0.0.0:4318
+      # Its targets come from the target allocator.
       prometheus:
+        config:
+          global:
+            # Only a default: a monitor can set its own sampleLimit.
+            sample_limit: {{ int .Values.collector.scrape.sampleLimit }}
+          scrape_configs: []
+      # Not named "prometheus", as the operator hands every scrape config of that one to the target allocator.
+      prometheus/self:
         config:
           scrape_configs:
             - job_name: otel-collector
@@ -116,6 +169,8 @@ spec:
               static_configs:
                 - targets:
                     - 0.0.0.0:8888
+                  labels:
+                    instance: ${env:K8S_NODE_NAME}
     exporters:
       otlp_grpc/trace:
         endpoint: glueops-core-tempo-distributor.glueops-core-monitoring:4317
@@ -162,23 +217,30 @@ spec:
         headers:
           X-Scope-OrgID: "{{ .Values.captain_domain }}"
         logs_endpoint: http://loki-gateway.glueops-core-monitoring/otlp/v1/logs
-      # One exporter per Prometheus replica, addressed through the operator's headless Service: the shared ClusterIP
-      # Service would balance per connection and leave each replica with only part of the data.
-      {{- range $i, $endpoint := .Values.collector.remoteWriteEndpoints }}
-      prometheusremotewrite/{{ $i }}:
-        endpoint: {{ $endpoint }}
-        # Counted in batches. The default (10000) outgrows the memory limit while a replica is down, and then traces and
-        # logs are refused too. The other replica still gets everything.
+      # Metrics that apps send, span metrics and the collector's own.
+      prometheusremotewrite:
+        endpoint: {{ .Values.collector.remoteWriteEndpoint }}
+        # Counted in batches. The default (10000) outgrows the memory limit while Thanos Receive is down, and then traces and
+        # logs are refused too.
         remote_write_queue:
-          queue_size: {{ $.Values.collector.metricExport.queueBatches }}
-        # Apps' own metrics and the span metrics would write the same target_info series. Prometheus rejects a whole batch
-        # when one of its points is out of order.
+          queue_size: {{ .Values.collector.metricExport.queueBatches }}
+        # Apps' own metrics and the span metrics would write the same target_info series. Thanos Receive answers
+        # with an error when a point is out of order, and the whole batch then counts as failed.
         target_info:
           enabled: false
-      {{- end }}
+      # Scraped metrics keep the names and labels they have at the target, as with Prometheus. By default, foo_requests becomes
+      # foo_requests_total, and every series gets otel_scope_name and otel_scope_version labels.
+      prometheusremotewrite/scraped:
+        endpoint: {{ .Values.collector.remoteWriteEndpoint }}
+        translation_strategy: UnderscoreEscapingWithoutSuffixes
+        disable_scope_info: true
+        remote_write_queue:
+          queue_size: {{ .Values.collector.scrape.queueBatches }}
+        target_info:
+          enabled: false
       {{- with .Values.collector.ipAggKafka }}
       {{- if .enabled }}
-      # Copy of the spans for ip-agg-streams (per-IP counts kept out of Prometheus). Its own queue and a short retry, so
+      # Copy of the spans for ip-agg-streams (per-IP counts kept out of the metrics). Its own queue and a short retry, so
       # a slow consumer side never holds the Tempo export back for long.
       kafka/ip_agg:
         brokers:
@@ -327,14 +389,14 @@ spec:
             statements:
               - replace_all_patterns(attributes, "value", "([?&][^=&\\s]+)=[^&\\s'\")]*", "$$1=REDACTED")
       # No span metrics for steps inside an app (nothing shows them, and some frameworks create several per request), nor
-      # for health checks and Prometheus, which would count as visitors.
+      # for health checks and metric scrapes, which would count as visitors.
       filter/span_metrics:
         error_mode: ignore
         traces:
           span:
             - kind == SPAN_KIND_INTERNAL
             {{- range list "user_agent.original" "http.user_agent" }}
-            - kind == SPAN_KIND_SERVER and IsMatch(attributes["{{ . }}"], "^(kube-probe|ELB-HealthChecker|GoogleHC|Prometheus)/")
+            - kind == SPAN_KIND_SERVER and IsMatch(attributes["{{ . }}"], "^(kube-probe|ELB-HealthChecker|GoogleHC|Prometheus|otelcol-contrib)/")
             {{- end }}
       # Start-up arguments can hold secrets, and every trace and every log line sent over OTLP would show them.
       resource/no_arguments:
@@ -521,9 +583,7 @@ spec:
             {{- end }}
             - batch
           exporters:
-            {{- range $i, $_ := .Values.collector.remoteWriteEndpoints }}
-            - prometheusremotewrite/{{ $i }}
-            {{- end }}
+            - prometheusremotewrite
             {{- if eq .Values.collector.cardinalityGuardian.mode "report" }}
             - forward/cardinality_guardian
             {{- end }}
@@ -531,7 +591,7 @@ spec:
             - otlp
         {{- if eq .Values.collector.cardinalityGuardian.mode "report" }}
         # Report only: cardinality_guardian sees a copy of the OTLP metrics and its tags are discarded, so what reaches
-        # Prometheus is unchanged. Offenders show in otelcol_processor_cardinality_* self-metrics.
+        # Thanos Receive is unchanged. Offenders show in otelcol_processor_cardinality_* self-metrics.
         metrics/cardinality_guardian:
           processors:
             - cardinality_guardian
@@ -546,12 +606,19 @@ spec:
             - memory_limiter
             - batch
           exporters:
-            {{- range $i, $_ := .Values.collector.remoteWriteEndpoints }}
-            - prometheusremotewrite/{{ $i }}
-            {{- end }}
+            - prometheusremotewrite
+          receivers:
+            - prometheus/self
+            - span_metrics
+        # Every ServiceMonitor and PodMonitor target.
+        metrics/scraped:
+          processors:
+            - memory_limiter
+            - batch
+          exporters:
+            - prometheusremotewrite/scraped
           receivers:
             - prometheus
-            - span_metrics
         traces:
           processors:
             - memory_limiter

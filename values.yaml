@@ -1,5 +1,13 @@
 captain_domain: ""
 
+# The target allocator finds all ServiceMonitors and PodMonitors, and tells each collector which targets to read.
+targetAllocator:
+  # -- CPU and memory of each of its 2 pods
+  resources: {}
+  # -- nodes it may run on. The 2 pods need different nodes.
+  nodeSelector: {}
+  tolerations: []
+
 collector:
   # -- container memory limit of each collector pod (DaemonSet). memory_limiter and GOMEMLIMIT are derived from it.
   memoryLimitMiB: 512
@@ -25,10 +33,16 @@ collector:
     queueMiB: 16
     # -- the same for logs that apps send over OTLP; past it, they are dropped
     otlpQueueMiB: 8
-  # Queue of each Prometheus remote-write exporter.
+  # Queue of the metrics that apps send, the span metrics and the collector's own metrics.
   metricExport:
-    # -- batches kept per Prometheus replica while it is unreachable; newer ones are dropped for that replica only
+    # -- batches kept while Thanos Receive is unreachable; newer ones are dropped
     queueBatches: 100
+  # Metrics the collector reads from ServiceMonitor and PodMonitor targets.
+  scrape:
+    # -- a target with more metrics than this is not collected at all, unless its monitor sets its own sampleLimit
+    sampleLimit: 50000
+    # -- batches kept while Thanos Receive is unreachable; newer ones are dropped
+    queueBatches: 300
   spanmetrics:
     # -- max unique span-metric dimension combinations tracked per service, in each collector pod; extra combinations go
     # to an otel.metric.overflow="true" series. 0 disables the limit.
@@ -38,7 +52,7 @@ collector:
     # the pod restarts. Too short, and the limit no longer holds back an app with IDs in its span names.
     seriesExpiration: 1h
   # Copy of the SERVER spans, stripped to their client IP, to a Kafka topic for ip-agg-streams, which counts requests
-  # per client IP over a rolling 24h window and writes only the top IPs to Prometheus. On by default. The default broker is
+  # per client IP over a rolling 24h window and writes only the top IPs to Thanos Receive. On by default. The default broker is
   # Tempo's single broker, which already carries all spans; a Kafka outage then delays both Tempo and this copy.
   # A broker restart needs a collector restart: Tempo's broker keeps its log on an emptyDir, so a restart recreates
   # otlp-spans-ip with a new topic ID, and franz-go (>= 1.22, contrib 0.166.0 has 1.22.3) never adopts a recreated topic's
@@ -67,11 +81,8 @@ collector:
       - net.peer.ip
     # -- client addresses that are not counted: private, carrier-grade NAT, loopback and link-local ranges
     internalAddressRegex: '^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|::1$|(?i:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):)'
-  # -- Prometheus remote-write endpoints; every metric is written to each one. One per kube-prometheus-stack replica
-  # (pod DNS through the operator's headless prometheus-operated Service), so both replicas hold the full data.
-  remoteWriteEndpoints:
-    - http://prometheus-glueops-core-kps-prometheus-0.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write
-    - http://prometheus-glueops-core-kps-prometheus-1.prometheus-operated.glueops-core-monitoring.svc:9090/api/v1/write
+  # -- Thanos Receive's remote-write address. It keeps the copies itself.
+  remoteWriteEndpoint: http://glueops-core-thanos-receive-router.glueops-core-monitoring.svc:10908/api/v1/receive
   # Cardinality guards on the metrics apps send over OTLP (not on span metrics or the collector's own metrics).
   cardinalityGuard:
     # -- data points with an attribute key matching this are dropped: per-entity IDs, e-mail addresses, user names and raw URLs as labels
@@ -82,7 +93,7 @@ collector:
     maxAttributeValueLength: 256
   # cardinality_guardian processor (contrib >= 0.157, alpha) on the metrics apps send over OTLP, after cardinalityGuard.
   cardinalityGuardian:
-    # -- off | report (a copy of the metrics goes through the processor, Prometheus gets them unchanged; offenders show
+    # -- off | report (a copy of the metrics goes through the processor, Thanos Receive gets them unchanged; offenders show
     # in the otelcol_processor_cardinality_* self-metrics) | drop (flagged data points are dropped)
     mode: report
     # -- more new distinct values than this for one metric attribute than in the previous epoch flags the attribute
