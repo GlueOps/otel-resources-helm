@@ -77,7 +77,7 @@ spec:
           volumeMounts:
             - { name: code, mountPath: /code }
         - name: load
-          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          image: docker.io/curlimages/curl:8.21.0@sha256:7c12af72ceb38b7432ab85e1a265cff6ae58e06f95539d539b654f2cfa64bb13
           command: ["sh", "/code/load.sh"]
           resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
           volumeMounts:
@@ -107,7 +107,7 @@ spec:
           volumeMounts:
             - { name: code, mountPath: /code }
         - name: load
-          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          image: docker.io/curlimages/curl:8.21.0@sha256:7c12af72ceb38b7432ab85e1a265cff6ae58e06f95539d539b654f2cfa64bb13
           command: ["sh", "/code/load.sh"]
           resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
           volumeMounts:
@@ -137,7 +137,7 @@ spec:
           volumeMounts:
             - { name: code, mountPath: /code }
         - name: load
-          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          image: docker.io/curlimages/curl:8.21.0@sha256:7c12af72ceb38b7432ab85e1a265cff6ae58e06f95539d539b654f2cfa64bb13
           command: ["sh", "/code/load.sh"]
           resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
           volumeMounts:
@@ -175,7 +175,7 @@ spec:
           volumeMounts:
             - { name: app, mountPath: /app }
         - name: load
-          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          image: docker.io/curlimages/curl:8.21.0@sha256:7c12af72ceb38b7432ab85e1a265cff6ae58e06f95539d539b654f2cfa64bb13
           command: ["sh", "/code/load.sh"]
           resources: { requests: { cpu: 5m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
           volumeMounts:
