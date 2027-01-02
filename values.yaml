@@ -7,6 +7,9 @@ collector:
     requests:
       cpu: 50m
       memory: 256Mi
+    limits:
+      # -- None by default: a throttled collector drops data. The memory limit is memoryLimitMiB.
+      cpu: ""
   # Retry and queue of the trace exporter to Tempo, for riding out a Tempo/Kafka outage.
   traceExport:
     # -- how long a failed trace batch is retried before it is dropped
