@@ -1,13 +1,13 @@
 # otel-resources
 
-![Version: 1.7.1](https://img.shields.io/badge/Version-1.7.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 1.8.0](https://img.shields.io/badge/Version-1.8.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 OpenTelemetry Collector resources
 
 ## Install
 
 ```sh
-helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resources --version 1.7.1
+helm install otel-resources oci://ghcr.io/glueops/otel-resources-helm/otel-resources --version 1.8.0
 ```
 
 Every push to a branch also publishes a test chart, version `0.0.0-sha-<full commit>`, at the same address. It is deleted

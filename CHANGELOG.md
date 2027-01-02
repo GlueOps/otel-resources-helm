@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/GlueOps/otel-resources-helm/compare/v1.7.1...v1.8.0) (2027-01-02)
+
+
+### Features
+
+* allow a CPU limit for the collector ([#67](https://github.com/GlueOps/otel-resources-helm/issues/67)) ([db2163a](https://github.com/GlueOps/otel-resources-helm/commit/db2163ac755e2b37212f5ad260eb52b2d3978122))
+
 ## [1.7.1](https://github.com/GlueOps/otel-resources-helm/compare/v1.7.0...v1.7.1) (2026-12-31)
 
 
